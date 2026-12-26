@@ -1,7 +1,5 @@
-"""Serve site/ over HTTPS on the local network, so a phone browser allows the motion sensor. Stdlib only.
-
-python serve.py [port]   (the first run makes a self-signed certificate in out/ with Git's openssl)
-"""
+"""Serve site/ over HTTPS on the local network, so a phone browser allows the motion sensor. Stdlib only."""
+# python serve.py [port]   (the first run makes a self-signed certificate in out/ with Git's openssl)
 import shutil
 import socket
 import ssl
@@ -40,11 +38,7 @@ class Fresh(SimpleHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    """Each connection does its TLS handshake in its own thread.
-
-    A phone browser opens spare connections and leaves them silent. With the handshake in the accept loop, one of
-    those held up every other file and the page did not start.
-    """
+    """Each connection does its TLS handshake in its own thread, so a silent spare one holds up no other file."""
 
     request_queue_size = BACKLOG
 

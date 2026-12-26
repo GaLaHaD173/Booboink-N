@@ -82,7 +82,8 @@ async function send() {
     unsent.buttons.push(...buttons);
   }
   flying = null;
-  known = latest(told);
+  // Nothing is known yet when the first read failed and this batch did too.
+  if (told) known = latest(told);
   show();
 }
 

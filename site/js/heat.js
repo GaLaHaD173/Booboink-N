@@ -1,8 +1,12 @@
+// The touch map of Thermal and Touch heat: finger marks on the resting surface that spread or fade.
 import * as THREE from "three";
 import { camera, renderer } from "./stage.js";
 
 const SIZE = 192, RADIUS = 13, COOL_SECONDS = 2.8;
-let span = 0.36;
+// A mark is this much narrower than tall, and a moving finger leaves one every STAMP_STEP radii.
+const STAMP_ASPECT = 1.36, STAMP_STEP = 0.14;
+// Metres the map covers: the heat entry of the figure on show (figures.js).
+let span = 1;
 const SAMPLE_STEP = 14, PICK_RADIUS = 0.022;
 const DIFFUSION_HZ = 30, SPREAD = 0.19, COOLING = 0.955;
 const pixels = new Uint8Array(SIZE * SIZE);
@@ -14,8 +18,8 @@ export const heatScale = { value: 1 / span };
 const fingers = new Map(), point = new THREE.Vector3(), hit = new THREE.Vector2();
 let active = false, diffuse = false, remaining = 0, decay = 0;
 
-export function enableHeat(enabled, thermal, rear) {
-  span = rear ? 0.46 : 0.36;
+export function enableHeat(enabled, thermal, width) {
+  span = width;
   heatScale.value = 1 / span;
   active = enabled;
   diffuse = thermal;
@@ -68,7 +72,7 @@ function stamp(x, y) {
   const cx = Math.floor(x), cy = Math.floor(y);
   for (let j = Math.max(1, cy - RADIUS); j <= Math.min(SIZE - 2, cy + RADIUS); j++) {
     for (let i = Math.max(1, cx - RADIUS); i <= Math.min(SIZE - 2, cx + RADIUS); i++) {
-      const d = (1.36 * (i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2) / RADIUS ** 2;
+      const d = (STAMP_ASPECT * (i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2) / RADIUS ** 2;
       const k = j * SIZE + i;
       pixels[k] = Math.max(pixels[k], 255 * Math.max(0, 1 - d) ** 3);
     }
@@ -105,7 +109,7 @@ export function updateHeat(dt, parts) {
     const p = locate(finger, parts);
     if (p) {
       const last = finger.last ??= p.clone();
-      const steps = Math.max(1, Math.ceil(last.distanceTo(p) / (RADIUS * 0.14)));
+      const steps = Math.max(1, Math.ceil(last.distanceTo(p) / (RADIUS * STAMP_STEP)));
       for (let i = 1; i <= steps; i++) {
         stamp(last.x + (p.x - last.x) * i / steps, last.y + (p.y - last.y) * i / steps);
       }

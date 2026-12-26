@@ -1,6 +1,8 @@
 // Skin and fabric materials: standard three.js materials with detail code added to their shaders.
 import * as THREE from "three";
-import { CHRISTMAS, OFF, fade } from "./stage.js";
+import { OUTFIT } from "./figures.js";
+import { nearer, seeded } from "./shared.js";
+import { OFF, fade } from "./stage.js";
 
 const LOOK = {
   skin: { color: 0xa56a55, roughness: 0.5, sheen: 0.22, sheenColor: 0xffc6a7, sheenRoughness: 0.62 },
@@ -10,6 +12,8 @@ const LOOK = {
 // The side bands run behind the mass, so they get almost no lift, or they would show through it.
 const CUP_LIFT = 0.0025, CORD_LIFT = 0.008, BAND_LIFT = 0.0015;
 const VELVET_RISE = 0.00105, VELVET_SPREAD = 0.0045;
+// Mesh names from the model scripts: the side bands, and the one panel that has no rise at its centre.
+const BANDS = "bands", FLAT_PANEL = "bottoms";
 // Same as TRIM_RANGE in model/booboink/bikini.py, as GLSL floats.
 const TRIM_RANGE = ["0.02", "0.04"];
 
@@ -17,13 +21,10 @@ const TRIM_RANGE = ["0.02", "0.04"];
 // The noise is a small repeating texture, where computing it per pixel made phones lag. It is a flat texture
 // read as a stack of layers, not a 3D one: an iPad showed a 3D texture with mipmaps as static and then lost its
 // graphics altogether.
-const NOISE_SIZE = 256, NOISE_SHIFT = "37.0, 17.0";
+const NOISE_SIZE = 256, NOISE_SHIFT = "37.0, 17.0", NOISE_SEED = 12345;
 function noiseTexture() {
-  const data = new Uint8Array(NOISE_SIZE ** 2 * 4);
-  for (let i = 0, seed = 12345; i < data.length; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    data[i] = seed >>> 24;
-  }
+  const data = new Uint8Array(NOISE_SIZE ** 2 * 4), random = seeded(NOISE_SEED);
+  for (let i = 0; i < data.length; i++) data[i] = random() * 256;
   const texture = new THREE.DataTexture(data, NOISE_SIZE, NOISE_SIZE);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -139,7 +140,7 @@ export const FADE = OFF.has("fade") ? "" :
 function finished(material, detail) {
   const { color = "", roughness = "", normal = "", trim = false, lift = 0 } = detail ?? {};
   // three.js shares one compiled program between materials whose onBeforeCompile source is the same text.
-  material.customProgramCacheKey = () => (detail ? color + lift : "plain");
+  material.customProgramCacheKey = () => (detail ? [color, roughness, normal, trim, lift].join("|") : "plain");
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uFade = fade;
     shader.fragmentShader = shader.fragmentShader
@@ -155,9 +156,7 @@ function finished(material, detail) {
         + (trim ? "\nattribute vec4 color;" : ""))
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position;\nvCloth = uv;\nvTrim = "
         + (trim ? "color.rgb;" : "vec3(0.0);"))
-      .replace("#include <project_vertex>", "#include <project_vertex>\n"
-        + `vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${lift.toFixed(4)}, 0.0));\n`
-        + "gl_Position.z = nearer.z / nearer.w * gl_Position.w;");
+      .replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer("mvPosition", lift.toFixed(4)));
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <color_fragment>", "#include <color_fragment>\n" + color)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + roughness)
@@ -177,7 +176,7 @@ function base(look, more) {
 export function surface(mesh) {
   if (mesh.material.name !== "fabric") return { fabric: false, cup: false, lift: 0 };
   const cup = Boolean(mesh.geometry.attributes.color);
-  return { fabric: true, cup, lift: cup ? CUP_LIFT : mesh.name === "bands" ? BAND_LIFT : CORD_LIFT };
+  return { fabric: true, cup, lift: cup ? CUP_LIFT : mesh.name === BANDS ? BAND_LIFT : CORD_LIFT };
 }
 
 // Under ?off=shader every mesh gets its material with no detail code and no noise texture.
@@ -188,9 +187,10 @@ export function materialFor(mesh) {
     const skin = base(LOOK.skin, { vertexColors: Boolean(attributes.color) && !plain });
     return finished(skin, plain ? null : { color: SKIN_COLOR, roughness: SKIN_ROUGHNESS, normal: SKIN_PORES });
   }
-  const cloth = CHRISTMAS ? CUP_COLOR + VELVET + (mesh.name === "bottoms" ? "" : CUP_RISE) : CUP_COLOR;
+  const velvet = OUTFIT.cloth === "velvet";
+  const cloth = velvet ? CUP_COLOR + VELVET + (mesh.name === FLAT_PANEL ? "" : CUP_RISE) : CUP_COLOR;
   const detail = { color: cup ? cloth : CORD_COLOR, normal: CLOTH_BUMP, trim: cup, lift };
   // A cup is one face with a rim, not a closed shape: it has to cast its shadow from both sides.
-  const outfit = CHRISTMAS ? LOOK.velvet : LOOK.fabric;
+  const outfit = LOOK[OUTFIT.cloth];
   return finished(base(outfit, cup ? { shadowSide: THREE.DoubleSide } : {}), plain ? null : detail);
 }

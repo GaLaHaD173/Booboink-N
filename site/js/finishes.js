@@ -1,9 +1,23 @@
+// The room the three shiny looks reflect, drawn in the browser, and their shading code.
 import * as THREE from "three";
 
 const WIDTH = 1024, HEIGHT = WIDTH / 2;
 const SKY = [
   [0, "#a4a5ac"], [0.12, "#f3f4f8"], [0.28, "#878b96"], [0.44, "#555a64"],
   [0.48, "#101115"], [0.58, "#121318"], [0.68, "#8b8c90"], [0.8, "#eeedec"], [1, "#10141e"],
+];
+// Softboxes and flags on the sweep: x, y, width, height and tilt in pixels and radians, then colours left to right.
+const CARDS = [
+  [34, 85, 117, 298, -0.06, ["#15171d", "#06080e", "#e0edff"]],
+  [180, 92, 30, 255, 0.05, ["#fafcff", "#a6b2c2"]],
+  [224, 100, 7, 210, 0.05, ["#fefeff", "#aeb9ca"]],
+  [292, 96, 140, 141, -0.17, ["#77797d00", "#cfcfd3", "#ffffff", "#ffffff"]],
+  [460, 66, 197, 54, 0.18, ["#ffffff", "#e8edff", "#666d8100"]],
+  [540, 120, 137, 243, 0.23, ["#06080c00", "#15151a", "#afafbc"]],
+  [710, 119, 46, 220, -0.12, ["#cbd2dd", "#ffffff", "#fcfcff"]],
+  [774, 141, 8, 178, -0.12, ["#acb1b7", "#fcffff"]],
+  [821, 92, 127, 289, 0.09, ["#191a20", "#060a11", "#d2dffa"]],
+  [277, 290, 263, 68, 0.19, ["#2a2b2e00", "#080910", "#222328"]],
 ];
 
 // A cylindrical sweep with softboxes and flags. Mip levels set the width of the reflections.
@@ -26,16 +40,7 @@ export function studioMap() {
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
   }
-  card(34, 85, 117, 298, -0.06, ["#15171d", "#06080e", "#e0edff"]);
-  card(180, 92, 30, 255, 0.05, ["#fafcff", "#a6b2c2"]);
-  card(224, 100, 7, 210, 0.05, ["#fefeff", "#aeb9ca"]);
-  card(292, 96, 140, 141, -0.17, ["#77797d00", "#cfcfd3", "#ffffff", "#ffffff"]);
-  card(460, 66, 197, 54, 0.18, ["#ffffff", "#e8edff", "#666d8100"]);
-  card(540, 120, 137, 243, 0.23, ["#06080c00", "#15151a", "#afafbc"]);
-  card(710, 119, 46, 220, -0.12, ["#cbd2dd", "#ffffff", "#fcfcff"]);
-  card(774, 141, 8, 178, -0.12, ["#acb1b7", "#fcffff"]);
-  card(821, 92, 127, 289, 0.09, ["#191a20", "#060a11", "#d2dffa"]);
-  card(277, 290, 263, 68, 0.19, ["#2a2b2e00", "#080910", "#222328"]);
+  for (const row of CARDS) card(...row);
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   return texture;

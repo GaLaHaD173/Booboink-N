@@ -11,6 +11,10 @@ __pycache__/
 *.jpeg
 *.webp
 *.mp4
-!site/favicon.svg
-!site/apple-touch-icon.png
-!site/github.svg
+# Pictures are ignored everywhere but in site/: the deploy ships that folder, so the repo must hold all of it.
+!site/**/*.gif
+!site/**/*.png
+!site/**/*.svg
+!site/**/*.jpg
+!site/**/*.jpeg
+!site/**/*.webp

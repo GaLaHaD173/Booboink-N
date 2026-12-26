@@ -1,3 +1,4 @@
+// The skeleton on the X-ray film: tapered 3D bones projected to the picture, thickness measured along each ray.
 import { Vector3 } from "three";
 
 const SIDES = 18, STEPS = 5, CORE = 0.88, MARROW = 0.94, EXPOSURE = 7.4;
@@ -32,6 +33,8 @@ const FEMUR = [
   [96, 157, 122, 155, 14], [89, 223, 115, 221, 13], [87, 240, 113, 240, 13], [98, 258, 98, 258, 0],
 ];
 const LUMBAR_TOP = -207, LUMBAR_STEP = 28, SACRAL_BASE = -80;
+// The bodies a figure can name in figures.js.
+const SKELETONS = { chest: thorax, hips: pelvis };
 
 // Adding exit depth and subtracting entry depth integrates all crossings of a ray through a closed surface.
 function expose(field, size, a, b, c, weight) {
@@ -60,7 +63,8 @@ function expose(field, size, a, b, c, weight) {
 }
 
 function section(points, i, t) {
-  const a = points[Math.max(0, i - 1)], b = points[i], c = points[i + 1], d = points[Math.min(i + 2, points.length - 1)];
+  const a = points[Math.max(0, i - 1)], b = points[i], c = points[i + 1];
+  const d = points[Math.min(i + 2, points.length - 1)];
   return b.map((v, k) => {
     const delta = c[k] - v, start = (c[k] - a[k]) / 2, end = (d[k] - v) / 2;
     return v + t * (start + t * (3 * delta - 2 * start - end + t * (start + end - 2 * delta)));
@@ -180,21 +184,21 @@ function pelvis(field, size, scale) {
   }
 }
 
-export function projectBones(ctx, span, rear = false) {
+// anatomy is the body a figure names in figures.js, and span the width of its film in mm.
+export function projectBones(ctx, span, anatomy) {
   const size = ctx.canvas.width, field = new Float32Array(size * size);
-  if (rear) pelvis(field, size, size / span);
-  else thorax(field, size, span);
+  SKELETONS[anatomy](field, size, size / span);
   exposeFilm(ctx, size, field);
 }
 
-function thorax(field, size, span) {
+function thorax(field, size, scale) {
   for (const side of [-1, 1]) {
     function add(points, density) {
       for (const point of points) {
         point[1] += side * point[0] * 0.021 + 0.58 * Math.sin(point[0] * 0.13 + side * point[1] * 0.04);
         point[0] = side * point[0] + 2.1 * Math.sin(point[1] * 0.024);
       }
-      bone(field, size, size / span, points, density);
+      bone(field, size, scale, points, density);
     }
     for (const dims of RIBS) {
       const [y] = dims;
@@ -217,12 +221,12 @@ function thorax(field, size, span) {
   for (let j = 0; j < RIBS.length; j++) {
     const y = RIBS[j][0] + 1, w = 9 + j * 0.4, h = 5.7 + j * 0.46;
     const shift = 2.1 * Math.sin(y * 0.024);
-    bone(field, size, size / span, [
+    bone(field, size, scale, [
       [shift - w - 2, y + h, -56, 0, 0], [shift - w, y + h, -57, h, 6.1],
       [shift, y + h + 0.4, -56, h * 0.93, 8], [shift + w, y + h + Math.sin(j), -57, h, 6],
       [shift + w + 2, y + h, -56, 0, 0],
     ], 0.64);
-    bone(field, size, size / span, [
+    bone(field, size, scale, [
       [shift, y + h * 1.9, -98, 0, 0], [shift + 0.8, y + h * 1.4, -92, 2.9, 2.2],
       [shift, y + h * 0.73, -83, 4.7, 3.5], [shift, y + 1, -75, 0, 0],
     ], 0.73);

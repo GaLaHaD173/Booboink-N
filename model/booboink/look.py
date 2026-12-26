@@ -30,7 +30,8 @@ def _principled(name):
     bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
     if bsdf is None:
         bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None) or nt.nodes.new("ShaderNodeOutputMaterial")
+        out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+        out = out or nt.nodes.new("ShaderNodeOutputMaterial")
         nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return m, nt, bsdf
 
@@ -88,6 +89,7 @@ def skin():
 
 
 def fabric():
+    """Fabric: one colour, a little sheen and a fine bump."""
     m, nt, bsdf = _principled("fabric")
     bsdf.inputs["Base Color"].default_value = _linear(FABRIC)
     bsdf.inputs["Roughness"].default_value = 0.7

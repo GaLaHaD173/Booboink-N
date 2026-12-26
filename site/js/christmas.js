@@ -1,18 +1,31 @@
+// The festive outfit's ornaments: the fur trim, and a bell whose shell and clapper swing.
 import * as THREE from "three";
-import { BELL_TAIL, KNOT_SECTIONS } from "./cloth.js";
+import { KNOT_SECTIONS } from "./cloth.js";
 import { fur } from "./fur.js";
-import { sensor } from "./input.js";
+import { pullOn } from "./input.js";
 import { surface } from "./look.js";
-import { drive } from "./physics.js";
+import { nearestVertex } from "./shared.js";
 import { OFF, camera } from "./stage.js";
 
-const GRAVITY = 9.81, STEP_HZ = 180, MAX_FORCE = 55;
+const STEP_HZ = 180, MAX_FORCE = 55;
 const SHELL_LENGTH = 0.012, CLAPPER_LENGTH = 0.0181, RIM_DEPTH = 0.0167, RIM_RADIUS = 0.0096;
 const CONTACT = Math.cos(0.14), RELEASE = Math.cos(0.10), MIN_STRIKE = 2.2, FRICTION = 0.10;
 const SHELL_DRAG = 6, CLAPPER_DRAG = 2.5;
 const SEGMENTS = 36, CENTER = 0.003, CORD_RADIUS = 0.0021;
 const WIRE = 0.00077, LOOP_RADIUS = CORD_RADIUS + WIRE + 0.00008, LOOP_WIDTH = 0.0028;
+// One less than TAIL_RINGS in model/booboink/booty.py.
 const TAIL_SEGMENTS = 27;
+const BRASS = { color: 0xffbc44, vertexColors: true, metalness: 0.86, roughness: 0.26, envMapIntensity: 2.8 };
+// The last points of PROFILE are the hollow underside, drawn this dark.
+const HOLLOW_POINTS = 4, HOLLOW_SHADE = 0.12;
+const WIRE_SEGMENTS = 16, CLAPPER_RADIUS = 0.00235, CLAPPER_SEGMENTS = [20, 12];
+// A bell hanging dead straight toward the viewer gets this push to pick a side.
+const DEAD_STRAIGHT = 0.99999, DEAD_STILL = 1e-8, DEAD_PUSH = 0.1;
+// With the pull nearly straight into the screen the bell starts leaning down the screen by this much.
+const LEVEL_PULL = 0.2, LEVEL_LEAN = 0.01;
+// How far the shell may lean back into the body and forward off it, the slope of the cord it rides over and how far
+// it may tip across it.
+const BACK_LIMITS = [-0.7, 0.5], CORD_SLOPE = 2, CORD_LIMIT = -0.38;
 // Radius and height of the flared brass shell in mm, including the rolled lip and hollow underside.
 const PROFILE = [
   [0, 1.0], [0.72, 0.78], [1.03, 0.4], [1.1, 0], [1.03, -0.4], [0.78, -0.83],
@@ -25,25 +38,24 @@ export const ornaments = new THREE.Group();
 const pivot = new THREE.Vector3(), point = new THREE.Vector3(), samples = [];
 const cord = new THREE.Vector3(), front = new THREE.Vector3(0, 0, 1), side = new THREE.Vector3();
 const force = new THREE.Vector3(), velocity = new THREE.Vector3(), previous = new THREE.Vector3();
-const shell = new THREE.Vector3(), tongue = new THREE.Vector3(), spin = new THREE.Vector3(), swing = new THREE.Vector3();
+const shell = new THREE.Vector3(), tongue = new THREE.Vector3();
+const spin = new THREE.Vector3(), swing = new THREE.Vector3();
 const normal = new THREE.Vector3(), basis = new THREE.Matrix4();
 const contactPlane = new THREE.Vector3(), bounds = new THREE.Box3(), neck = [];
 const trims = new WeakMap();
-let tie, skin, support, loop, bell, clapper, lift, touching = false;
+// tail is the loose end the bell hangs from, or 0 when it hangs from the middle of the tie between two cups.
+let tie, tail, skin, support, loop, bell, clapper, lift, touching = false;
 
 function makeBell() {
   const geometry = new THREE.LatheGeometry(PROFILE.map(([r, y]) => new THREE.Vector2(r, y)).reverse(), SEGMENTS);
   const colors = [];
   for (let i = 0; i < geometry.attributes.position.count; i++) {
-    const shade = i % PROFILE.length < 4 ? 0.12 : 1;
+    const shade = i % PROFILE.length < HOLLOW_POINTS ? HOLLOW_SHADE : 1;
     colors.push(shade, shade, shade);
   }
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.scale(0.001, 0.001, 0.001);
-  const metal = new THREE.MeshStandardMaterial({
-    color: 0xffbc44, vertexColors: true, metalness: 0.86, roughness: 0.26, envMapIntensity: 2.8,
-  });
-  const mesh = new THREE.Mesh(geometry, metal);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial(BRASS));
   mesh.name = "bell";
   mesh.castShadow = true;
   return mesh;
@@ -53,48 +65,42 @@ function makePendant() {
   bell = makeBell();
   const brass = bell.material.clone();
   brass.vertexColors = false;
-  const ring = new THREE.TorusGeometry(LOOP_RADIUS, WIRE, 16, SEGMENTS).scale(1, 1, LOOP_WIDTH / (2 * WIRE));
+  const ring = new THREE.TorusGeometry(LOOP_RADIUS, WIRE, WIRE_SEGMENTS, SEGMENTS).scale(1, 1, LOOP_WIDTH / (2 * WIRE));
   loop = new THREE.Mesh(ring, brass);
   loop.name = "bell_loop";
   loop.castShadow = true;
-  clapper = new THREE.Mesh(new THREE.SphereGeometry(0.00235, 20, 12), brass);
+  clapper = new THREE.Mesh(new THREE.SphereGeometry(CLAPPER_RADIUS, ...CLAPPER_SEGMENTS), brass);
   clapper.name = "clapper";
 }
 
-export function dress(model, rear) {
-  if (!trims.has(model)) trims.set(model, fur(model));
+// figure is the model's entry in figures.js: it says which pieces get fur and where the bell hangs.
+export function dress(model, figure) {
+  if (!trims.has(model)) trims.set(model, fur(model, figure.fur));
   ornaments.clear();
   ornaments.add(...trims.get(model));
-  tie = model.getObjectByName(rear ? "bands" : "ties");
+  tie = model.getObjectByName(figure.bell.mesh);
+  tail = figure.bell.tail;
   lift = surface(tie).lift;
   skin = model.getObjectByName("body");
   const { position, uv1 } = tie.geometry.attributes;
   samples.length = neck.length = 0;
   for (let i = 0; i < position.count; i++) {
-    if (!rear) {
+    if (!tail) {
       if (Math.abs(position.getX(i)) < CENTER) samples.push(i);
-    } else if (uv1?.getX(i) === BELL_TAIL) {
+    } else if (uv1?.getX(i) === tail) {
       // The ring straddles the last two narrow sections before the stopper knot.
       const fromTip = Math.round((1 - uv1.getY(i)) * TAIL_SEGMENTS);
       if (fromTip === KNOT_SECTIONS + 1) samples.push(i);
       if (fromTip === KNOT_SECTIONS) neck.push(i);
     }
   }
-  if (!samples.length || (rear && !neck.length)) return;
+  if (!samples.length || (tail && !neck.length)) return;
   if (!bell) makePendant();
   ornaments.add(loop, bell, clapper);
   anchor();
-  const vertices = skin.geometry.attributes.position;
-  let nearest = Infinity;
-  for (let i = 0; i < vertices.count; i++) {
-    const distance = point.fromBufferAttribute(vertices, i).distanceToSquared(pivot);
-    if (distance < nearest) {
-      nearest = distance;
-      support = i;
-    }
-  }
+  support = nearestVertex(skin.geometry.attributes.position, pivot);
   contactPlane.copy(front);
-  if (rear) contactPlane.fromBufferAttribute(skin.geometry.attributes.normal, support).normalize();
+  if (tail) contactPlane.fromBufferAttribute(skin.geometry.attributes.normal, support).normalize();
   swingBell(0);
 }
 
@@ -105,7 +111,7 @@ function cordCentre(indices, target) {
 }
 
 function anchor() {
-  if (tie.name === "bands") {
+  if (tail) {
     cordCentre(samples, pivot);
     cordCentre(neck, cord);
     pivot.lerp(cord, 0.5);
@@ -127,7 +133,7 @@ function anchor() {
   loop.quaternion.setFromUnitVectors(front, normal);
   side.copy(front).addScaledVector(normal, -normal.z).normalize();
   bell.position.copy(loop.position).addScaledVector(side, LOOP_RADIUS);
-  if (tie.name === "bands") {
+  if (tail) {
     pivot.copy(bell.position);
     cord.copy(normal);
   } else {
@@ -144,7 +150,7 @@ function advance(axis, rate, length, drag, h) {
   const pull = axis.x * force.x + axis.y * force.y;
   if (pull < 0 && axis.z <= 0) rate.z -= pull * (1 - axis.z) * h / length;
   rate.addScaledVector(axis, -rate.dot(axis));
-  if (axis.z > 0.99999 && force.z < 0 && rate.lengthSq() < 1e-8) rate.y -= 0.1;
+  if (axis.z > DEAD_STRAIGHT && force.z < 0 && rate.lengthSq() < DEAD_STILL) rate.y -= DEAD_PUSH;
   axis.addScaledVector(rate, h).normalize();
   rate.addScaledVector(axis, -rate.dot(axis));
 }
@@ -167,12 +173,7 @@ function constrain(axis, rate, plane, limit, motion = null) {
 export function swingBell(dt) {
   if (!bell?.parent) return 0;
   anchor();
-  // The corrected sensor reading already includes both gravity and phone acceleration.
-  if (sensor.good) force.copy(sensor.felt).negate();
-  else {
-    force.copy(drive);
-    force.y -= GRAVITY;
-  }
+  pullOn(force);
   if (dt > 0) {
     point.subVectors(pivot, previous).divideScalar(dt);
     force.addScaledVector(velocity, 1 / dt).addScaledVector(point, -1 / dt).clampLength(0, MAX_FORCE);
@@ -182,7 +183,7 @@ export function swingBell(dt) {
     spin.set(0, 0, 0);
     swing.set(0, 0, 0);
     shell.copy(force);
-    if (Math.hypot(shell.x, shell.y) < 0.2 && shell.z <= 0) shell.set(0, -0.01, shell.z);
+    if (Math.hypot(shell.x, shell.y) < LEVEL_PULL && shell.z <= 0) shell.set(0, -LEVEL_LEAN, shell.z);
     shell.normalize();
     tongue.copy(shell);
     touching = true;
@@ -190,7 +191,7 @@ export function swingBell(dt) {
   previous.copy(pivot);
   skin.getVertexPosition(support, point).applyMatrix4(skin.matrixWorld);
   const distance = point.sub(pivot).dot(contactPlane);
-  const back = THREE.MathUtils.clamp((distance + RIM_RADIUS) / RIM_DEPTH, -0.7, 0.5);
+  const back = THREE.MathUtils.clamp((distance + RIM_RADIUS) / RIM_DEPTH, ...BACK_LIMITS);
   const steps = Math.max(1, Math.ceil(dt * STEP_HZ)), h = dt / steps;
   let strike = 0;
   for (let i = 0; i < steps; i++) {
@@ -199,9 +200,9 @@ export function swingBell(dt) {
     const pressure = constrain(shell, spin, contactPlane, back);
     if (pressure > 0) spin.setLength(Math.max(0, spin.length() - FRICTION * pressure));
     // The rim rides over the cord on either side of the hanging loop.
-    point.copy(side).addScaledVector(cord, shell.dot(cord) > 0 ? -2 : 2);
-    constrain(shell, spin, point.normalize(), -0.38);
-    if (tie.name === "bands") constrain(shell, spin, side, 0);
+    point.copy(side).addScaledVector(cord, shell.dot(cord) > 0 ? -CORD_SLOPE : CORD_SLOPE);
+    constrain(shell, spin, point.normalize(), CORD_LIMIT);
+    if (tail) constrain(shell, spin, side, 0);
     // Pressure against the rim is one contact until the clapper pulls away.
     const hit = constrain(tongue, swing, shell, CONTACT, spin);
     if (hit > 0) {

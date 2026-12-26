@@ -1,16 +1,6 @@
 // Paired damped springs, secondary motion and soft contact.
 import * as THREE from "three";
 
-const FRONT = {
-  bones: ["breast_L", "breast_R"], tips: ["tip_L", "tip_R"],
-  hz: 2.0, damping: 0.12, spread: 0.06, travel: 0.035, gap: 0.015, radius: 0.078,
-  swing: 2.5, slide: 0.85, followHz: 3.3, followGain: 0.6, coupling: 0, drag: 0, driveGain: 1, stop: 0,
-};
-const REAR = {
-  bones: ["hip_L", "hip_R"], tips: ["follow_L", "follow_R"],
-  hz: 1.62, damping: 0.16, spread: 0.14, travel: 0.033, gap: 0.005, radius: 0.091,
-  swing: 2.3, slide: 0.77, followHz: 2.85, followGain: 0.54, coupling: 22, drag: 1.8, driveGain: 0.68, stop: 0.4,
-};
 const OVERTRAVEL = 1.3, DEPTH_GAIN = 0.5, PRESS_IN = 0.008, DAMPING_SPREAD = 0.1;
 const CONTACT_STIFFNESS = 150, CONTACT_SOFT = 0.012, CONTACT_DRAG = 30, CONTACT_MAX = 0.022;
 const SQUASH = 0.8, SUBSTEP_HZ = 240;
@@ -27,7 +17,8 @@ const BOINK_PRESS = 0.003, BOINK_HARD = 0.7;
 const JIGGLE_SPEED = 0.2, JIGGLE_REST = 0.06, JIGGLE_STILL = 0.2, JIGGLE_GAP = 0.3, JIGGLE_PUSH = 2.5;
 // The follower never pushes back, so secondary motion cannot count as a hit.
 const TIP_DAMPING = 0.2, TIP_TRAVEL = 0.012, TIP_SWING = 4;
-let rig = FRONT, tipW = 2 * Math.PI * FRONT.followHz;
+// rig is the entry of that name of the figure on show (figures.js): its bone names and its springs.
+let rig = null, tipW = 0;
 const link = new THREE.Vector3();
 
 // Input writes drive, the acceleration on both masses, and calls nudge for a drag.
@@ -46,9 +37,9 @@ export function onBoink(fn) {
   heard = fn;
 }
 
-export function attach(model, rear = false) {
+export function attach(model, figureRig) {
   springs.length = 0;
-  rig = rear ? REAR : FRONT;
+  rig = figureRig;
   tipW = 2 * Math.PI * rig.followHz;
   press = 0;
   parted = true;

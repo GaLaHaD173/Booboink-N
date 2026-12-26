@@ -1,15 +1,25 @@
+// Rear figure only: the panel slides and gathers over the skin, and the loose cords swing.
 import * as THREE from "three";
 import { drive, springs } from "./physics.js";
+import { GRAVITY, nearestVertex } from "./shared.js";
 import { OFF } from "./stage.js";
 
-export const BELL_TAIL = 4, KNOT_SECTIONS = 4;
-const STEP_HZ = 180, DRAG = 7, CONTACT_DRAG = 11, GRAVITY = 9.81;
+// The stopper knot under the bell is this many rings (STOPPER in model/booboink/booty.py), and the brass ring holds
+// this many more above it: they turn as one piece.
+export const KNOT_SECTIONS = 4;
+const RING_SECTIONS = 4;
+const TIES = "bands", PANEL = "bottoms", SKIN = "body";
+const STEP_HZ = 180, DRAG = 7, CONTACT_DRAG = 11;
 const SWEEP = 0.6, MAX_ACCEL = 18, PASSES = 5, BEND = 0.16, SWING_LIMIT = 0.32;
 const BELL_DRAG = 10, BELL_LIMIT = 0.16;
 const COLS = 20, ROWS = 8, PITCH = COLS + 1;
 const TENSION = 5400, GRIP = 2600, DAMPING = 64, SLIP = 0.010;
 const CORD_LENGTH = 0.075, CLEARANCE = 0.12;
 const FOLDS = [[0.48, 0.0023], [0.77, 0.0019]], FOLD_LENGTH = 0.079, SHORTENING = 0.34;
+// A fold widens along its run (metres, growth) and fades in over this range of the trim distance from the hem.
+const FOLD_WIDTH = [0.002, 0.045], FOLD_FROM_HEM = [0.12, 0.44];
+// The panel slides freely between these heights in metres and is held below the first pair and above the second.
+const FREE_LOW = [-0.088, -0.043], FREE_HIGH = [0.012, 0.043];
 const SLEEP_SECONDS = 1.2, STILL_SPEED = 0.002, STILL_PULL = 0.04;
 const { smoothstep } = THREE.MathUtils;
 const cache = new WeakMap();
@@ -36,7 +46,7 @@ function fabric(mesh) {
   return { mesh, geometry, position, normal, uv1, base, normals, upload };
 }
 
-function cords(bands, body) {
+function cords(bands, body, bellTail) {
   const ends = new Map();
   const { base, normals, position, normal, uv1, upload } = bands;
   for (let i = 0; i < base.count; i++) {
@@ -57,21 +67,13 @@ function cords(bands, body) {
       const bounds = new THREE.Box3();
       for (const j of node.ids) bounds.expandByPoint(delta.fromBufferAttribute(base, j));
       const rest = bounds.getCenter(new THREE.Vector3());
-      const out = new THREE.Vector3();
-      let closest = Infinity;
-      for (let j = 0; j < skin.position.count; j++) {
-        const d = delta.fromBufferAttribute(skin.position, j).distanceToSquared(rest);
-        if (d < closest) {
-          out.fromBufferAttribute(skin.normal, j);
-          closest = d;
-        }
-      }
+      const out = new THREE.Vector3().fromBufferAttribute(skin.normal, nearestVertex(skin.position, rest));
       const span = i ? rest.distanceTo(nodes[i - 1].rest) : 0;
       length += span;
       Object.assign(node, { rest, out, span, p: rest.clone(), last: rest.clone() });
     }
-    const pendant = id === BELL_TAIL;
-    const knot = pendant ? nodes.length - KNOT_SECTIONS - 4 : nodes.length;
+    const pendant = id === bellTail;
+    const knot = pendant ? nodes.length - KNOT_SECTIONS - RING_SECTIONS : nodes.length;
     strands.push({ nodes, knot, length, side: nodes[0].rest.x > 0 ? 0 : 1,
       damping: pendant ? BELL_DRAG : DRAG, limit: pendant ? BELL_LIMIT : SWING_LIMIT });
   }
@@ -127,7 +129,8 @@ function cords(bands, body) {
       // The cord inside the brass ring and the stopper rotate as one piece.
       const a = nodes[Math.min(i, knot) - 1], b = i >= knot ? nodes.at(-1) : nodes[i + 1] ?? node;
       const origin = i >= knot ? a : node;
-      rotation.setFromUnitVectors(tangent.subVectors(b.rest, a.rest).normalize(), delta.subVectors(b.p, a.p).normalize());
+      tangent.subVectors(b.rest, a.rest).normalize();
+      rotation.setFromUnitVectors(tangent, delta.subVectors(b.p, a.p).normalize());
       for (const j of node.ids) {
         delta.fromBufferAttribute(base, j).sub(origin.rest).applyQuaternion(rotation).add(origin.p);
         position.setXYZ(j, delta.x, delta.y, delta.z);
@@ -159,8 +162,8 @@ function gathers({ base, geometry }) {
   }
   for (let i = 0; i < base.count; i++) {
     const x = base.getX(i), y = base.getY(i);
-    const run = corner.x - Math.abs(x), width = 0.002 + 0.045 * run;
-    const mask = smoothstep(color.getX(i), 0.12, 0.44) * Math.exp(-((run / FOLD_LENGTH) ** 2));
+    const run = corner.x - Math.abs(x), width = FOLD_WIDTH[0] + FOLD_WIDTH[1] * run;
+    const mask = smoothstep(color.getX(i), ...FOLD_FROM_HEM) * Math.exp(-((run / FOLD_LENGTH) ** 2));
     for (const [slope, height] of FOLDS) {
       const t = (y - corner.y + run * slope) / width;
       const lift = height * mask * Math.exp(-t * t);
@@ -204,7 +207,7 @@ function panel(piece) {
     if (x < COLS) node.near.push(nodes[i + 1]);
     if (y > 0) node.near.push(nodes[i - PITCH]);
     if (y < ROWS) node.near.push(nodes[i + PITCH]);
-    node.free = smoothstep(node.rest.y, -0.088, -0.043) * (1 - smoothstep(node.rest.y, 0.012, 0.043));
+    node.free = smoothstep(node.rest.y, ...FREE_LOW) * (1 - smoothstep(node.rest.y, ...FREE_HIGH));
   }
 
   function step(h) {
@@ -269,13 +272,15 @@ function panel(piece) {
   };
 }
 
-export function fitCloth(model) {
+// figure is the model's entry in figures.js: it says whether there is cloth to move and which loose end holds the bell.
+export function fitCloth(model, figure) {
   outfit = null;
-  if (!model || OFF.has("cloth")) return;
+  if (!figure.cloth || OFF.has("cloth")) return;
   if (!cache.has(model)) {
-    const ties = model.getObjectByName("bands"), bottoms = model.getObjectByName("bottoms");
+    const ties = model.getObjectByName(TIES), bottoms = model.getObjectByName(PANEL);
     if (!ties.geometry.attributes.uv1 || !bottoms.geometry.attributes.uv1) return;
-    cache.set(model, { ties, cords: cords(fabric(ties), model.getObjectByName("body")), panel: panel(fabric(bottoms)) });
+    const swing = cords(fabric(ties), model.getObjectByName(SKIN), figure.bell.tail);
+    cache.set(model, { ties, cords: swing, panel: panel(fabric(bottoms)) });
   }
   outfit = cache.get(model);
   advanceCloth(0);

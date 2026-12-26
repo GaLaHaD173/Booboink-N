@@ -1,8 +1,11 @@
+// What snow lands on: a coarse mesh finds contacts, and a settled flake rides its triangle of the real one.
 import * as THREE from "three";
 import { surface } from "./look.js";
 import { springs } from "./physics.js";
 
 const SAMPLE = 0.0075, TILE = 0.012, REACH = 0.24, BACK = 0.048, EPSILON = 0.00016;
+// Cubes along one axis, for a cube's key. More than the figure spans at SAMPLE.
+const CUBES = 128;
 const SIDE = Math.ceil(2 * REACH / TILE);
 const tile = x => Math.floor((x + REACH) / TILE);
 const vertices = [], faces = [], bins = Array.from({ length: SIDE * SIDE }, () => []);
@@ -18,7 +21,7 @@ function sample(mesh) {
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
     if (z < BACK) continue;
-    const key = Math.round(x / SAMPLE) + 128 * (Math.round(y / SAMPLE) + 128 * Math.round(z / SAMPLE));
+    const key = Math.round(x / SAMPLE) + CUBES * (Math.round(y / SAMPLE) + CUBES * Math.round(z / SAMPLE));
     if (!cells.has(key)) {
       const p = new THREE.Vector3();
       cells.set(key, p);
@@ -37,12 +40,12 @@ function sample(mesh) {
   }
 }
 
-export function makeSurface(model, rear) {
+// parts names the meshes of the model that snow settles on.
+export function makeSurface(model, parts) {
   vertices.length = faces.length = pose.length = 0;
   patches.clear();
   for (const bin of bins) bin.length = 0;
   counts.fill(0);
-  const parts = rear ? ["body", "bottoms"] : ["body", "cup_left", "cup_right"];
   for (const name of parts) sample(model.getObjectByName(name));
   for (const { x, y } of springs) {
     for (const delta of [x, y]) pose.push({ delta, last: new THREE.Vector3(Infinity, 0, 0) });

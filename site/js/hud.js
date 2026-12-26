@@ -1,8 +1,9 @@
 // The chips, the hint line and the loading bar: frame counter, zoom and full screen buttons, privacy card,
 // ?debug sensor readout.
 import { addButton } from "./counter.js";
+import { OUTFIT } from "./figures.js";
 import { sensor } from "./input.js";
-import { CHRISTMAS, LITE, OFF, lowerQuality, quality, qualityPinned, renderer, zoomBy } from "./stage.js";
+import { LITE, OFF, lowerQuality, quality, qualityPinned, renderer, zoomBy } from "./stage.js";
 import { words } from "./words.js";
 
 const ZOOM_STEP = 1.3, WHEEL_GAIN = 0.001, NO_SENSOR_AFTER_MS = 4000;
@@ -14,7 +15,7 @@ const DEBUG = location.search.includes("debug");
 
 const hint = document.getElementById("hint"), fps = document.getElementById("fps");
 const card = document.getElementById("card"), loading = document.getElementById("loading");
-document.getElementById("update").hidden = !CHRISTMAS;
+document.getElementById("update").hidden = !OUTFIT.festive;
 let frames = 0, seenEvents = 0, judgeFrom = Infinity, slowFor = 0, lost = 0;
 
 export function countFrame() {

@@ -1,12 +1,13 @@
+// Snow of the festive outfit: it falls, follows tilt, shake and drags, settles on the figure and is lifted by a jiggle.
 import * as THREE from "three";
-import { onDrag, sensor } from "./input.js";
-import { drive } from "./physics.js";
-import { FADE_H, FADE_W, camera, metresPerPixel, quality, renderer, view } from "./stage.js";
+import { onDrag, pullOn } from "./input.js";
+import { GRAVITY, nearer } from "./shared.js";
+import { FADE_W, camera, fadeHeight, metresPerPixel, quality, renderer, view } from "./stage.js";
 import { carry, contact, makeSurface, poseSurface, settleOnMesh } from "./snowSurface.js";
 
 const DENSITY = [1800, 1550, 1250, 960], MAX_FLAKES = 560;
 const BACK = 0.069, FRONT = 0.305, MARGIN = 1.09, DEPTH_FADE = 0.023;
-const SIZE_MIN = 0.0018, SIZE_MAX = 0.0059, GRAVITY = 9.81;
+const SIZE_MIN = 0.0018, SIZE_MAX = 0.0059;
 const FALL = 0.055, DRAG_S = 0.36, FLUTTER = 0.012;
 const SHAKE = 12, STEADY_S = 0.32, CALM_S = 1.15, CURRENT = 0.38, EDDY = 0.068, INERTIA = 0.065;
 const BRUSH = 0.057, SWEEP = 0.65, LIFT = 0.035, GRIP = 44, MAX_SPEED = 1.1;
@@ -15,6 +16,25 @@ const COVER = 0.16, MELT_S = 23, LAND_WITHIN = 0.76, SETTLE = 0.23, JIGGLE = 0.6
 const BANK = 0.78, LAUNCH = 0.98, DUSTING = 0.16;
 const WAKE_MIN = 0.34, WAKE_MAX = 0.88, BUILD = 0.56;
 const SEGMENTS = 8, TURN_RATE = 14;
+// The cap of a settled flake: the height of its peak, then the radius and height of its shoulder, in flake radii.
+const CAP = { peak: 0.25, shoulder: [0.52, 0.085] };
+// A flake's weight is drawn from this range, plus this much for the largest size.
+const WEIGHT = [0.64, 1.16, 0.24];
+// The first snow lies within this half width and height of the figure in metres, already this share of MELT_S old.
+const DUST_AREA = [0.15, 0.08], DUST_AGE = 0.6;
+// A brushed flake also moves this much toward the viewer.
+const BRUSH_OUT = 0.36;
+// A flake that leaves the skin keeps CARRY of the skin's motion and is kicked off: gently when it only slid, else by
+// KICK times a draw from KICK_RANGE, with shares of the kick going up and toward the viewer.
+const CARRY = 0.7, SLIP_KICK = 0.035, KICK_RANGE = [0.6, 1.5], KICK_UP = 0.55, KICK_OUT = 0.4;
+const MELT_FADE_S = 2;
+// Falling: how fast the flutter runs, its share and rate in depth, and how much a stir speeds the fall.
+const FLUTTER_RATE = 1.3, FLUTTER_DEPTH = [0.55, 0.73], STIR_FALL = 0.6, STIR_MIN = 0.001;
+// The rolling current drifts at these rates along x, y and z, and mixes this much of a second wave and of depth.
+const EDDY_DRIFT = [1.7, 1.3, 1], EDDY_MIX = [0.5, 0.42];
+// Sleeping snow is launched from the sides (up to the first share), top or bottom (to the second) or front and back,
+// at LAUNCH times a draw from LAUNCH_RANGE, with a lift from LAUNCH_UP. A gust counts up to GUST_MAX times SHAKE.
+const LAUNCH_SIDES = [0.5, 0.75], LAUNCH_RANGE = [0.48, 1], LAUNCH_UP = [0.08, 0.34], GUST_MAX = 2;
 const { randFloat, smoothstep } = THREE.MathUtils;
 const flakes = [], strokes = new Map();
 const half = new THREE.Vector2(), pull = new THREE.Vector3(), steady = new THREE.Vector3(), gust = new THREE.Vector3();
@@ -24,10 +44,10 @@ let time = 0, stir = 0, jolt = false, resting = 0;
 // A shallow cap gives the snow a profile even when the slope is nearly edge-on.
 function snowCap() {
   const geometry = new THREE.InstancedBufferGeometry();
-  const points = [0, 0, 0.25], indices = [];
+  const points = [0, 0, CAP.peak], indices = [], [radius, height] = CAP.shoulder;
   for (let i = 0; i < SEGMENTS; i++) {
     const angle = 2 * Math.PI * i / SEGMENTS, x = Math.cos(angle), y = Math.sin(angle);
-    points.push(x * 0.52, y * 0.52, 0.085, x, y, 0);
+    points.push(x * radius, y * radius, height, x, y, 0);
     const a = 1 + i * 2, b = 1 + ((i + 1) % SEGMENTS) * 2;
     indices.push(0, a, b, a, a + 1, b, b, a + 1, b + 1);
   }
@@ -76,8 +96,7 @@ const material = new THREE.ShaderMaterial({
       vec4 seen = modelViewMatrix * vec4(p, 1.0);
       gl_Position = projectionMatrix * seen;
       float lift = mix(0.002, support.w + 0.00012, landed);
-      vec4 nearer = projectionMatrix * (seen + vec4(0.0, 0.0, lift, 0.0));
-      gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+      ${nearer("seen", "lift")}
       grainUV = vec3(position.xy, detail.y);
       lighting = dot(tangent * uv.x + across * uv.y, vec3(0.3, -0.6, 0.0));
       float light = mix(0.37 + 0.6 * flutter.z + 0.1 * cos(detail.y * 5.0), 1.0, landed);
@@ -127,7 +146,7 @@ function resize() {
   while (flakes.length < count) {
     const p = new THREE.Vector3(c.x + randFloat(-w, w), c.y + randFloat(-h, h), randFloat(BACK, FRONT));
     const size = SIZE_MIN + (SIZE_MAX - SIZE_MIN) * Math.random() ** 2;
-    const weight = randFloat(0.64, 1.16) + 0.24 * size / SIZE_MAX;
+    const weight = randFloat(WEIGHT[0], WEIGHT[1]) + WEIGHT[2] * size / SIZE_MAX;
     const wake = Math.random() < BANK ? randFloat(WAKE_MIN, WAKE_MAX) : 0;
     const speed = new THREE.Vector3(0, -FALL * weight, 0);
     const f = { p, size, weight, wake, speed, phase: randFloat(0, 2 * Math.PI), asleep: false,
@@ -135,21 +154,22 @@ function resize() {
     flakes.push(f);
     if (wake && stir < SETTLE) {
       if (!time && Math.random() < DUSTING) {
-        p.set(randFloat(-0.15, 0.15), randFloat(0, 0.08), BACK);
+        p.set(randFloat(-DUST_AREA[0], DUST_AREA[0]), randFloat(0, DUST_AREA[1]), BACK);
         land(f, true);
-        f.age = randFloat(0, MELT_S * 0.6);
+        f.age = randFloat(0, MELT_S * DUST_AGE);
       }
       f.asleep = !f.face;
     }
   }
 }
 
-export function startSnow(model, ornaments, rear) {
+// parts names the meshes the snow settles on.
+export function startSnow(model, ornaments, parts) {
   // Settled flakes reference triangles on the previous model.
   flakes.length = resting = stir = time = geometry.instanceCount = 0;
   strokes.clear();
   jolt = false;
-  makeSurface(model, rear);
+  makeSurface(model, parts);
   ornaments.add(snow);
   onDrag((id, x, y, endX, endY) => {
     if (!ornaments.visible) return;
@@ -189,7 +209,7 @@ function brush({ x, y, endX, endY }, dt) {
       if (push <= LIFT) continue;
       free(f);
     }
-    water.set(dx / length, -dy / length, 0.36).multiplyScalar(push);
+    water.set(dx / length, -dy / length, BRUSH_OUT).multiplyScalar(push);
     f.speed.lerp(water, 1 - Math.exp(-grip * near));
   }
 }
@@ -201,14 +221,14 @@ function ride(f, dt) {
   motion.subVectors(f.p, motion).divideScalar(dt);
   const slipped = n.dot(up) < SLIDE;
   if (jolt || stir > SHED || slipped || motion.length() > RELEASE * f.weight) {
-    const kick = slipped && !jolt ? 0.035 : KICK * randFloat(0.6, 1.5);
-    f.speed.copy(motion).multiplyScalar(0.7).addScaledVector(n, kick).addScaledVector(up, kick * 0.55);
+    const kick = slipped && !jolt ? SLIP_KICK : KICK * randFloat(...KICK_RANGE);
+    f.speed.copy(motion).multiplyScalar(CARRY).addScaledVector(n, kick).addScaledVector(up, kick * KICK_UP);
     f.speed.x += kick * Math.cos(f.phase);
-    f.speed.z += kick * 0.4;
+    f.speed.z += kick * KICK_OUT;
     free(f);
     return;
   }
-  f.alpha = 1 - smoothstep(f.age, MELT_S * f.weight, MELT_S * f.weight + 2);
+  f.alpha = 1 - smoothstep(f.age, MELT_S * f.weight, MELT_S * f.weight + MELT_FADE_S);
   if (f.alpha === 0) {
     free(f);
     f.held = 0;
@@ -221,17 +241,18 @@ function ride(f, dt) {
 
 function flow(f, dt) {
   const { p, phase, weight, speed } = f;
-  const flutter = phase + time * (1.3 + weight);
-  water.copy(steady).multiplyScalar(FALL * (1 + 0.6 * stir) * weight / GRAVITY);
+  const flutter = phase + time * (FLUTTER_RATE + weight);
+  water.copy(steady).multiplyScalar(FALL * (1 + STIR_FALL * stir) * weight / GRAVITY);
   water.x += FLUTTER * Math.sin(flutter);
-  water.z += FLUTTER * 0.55 * Math.cos(flutter * 0.73);
+  water.z += FLUTTER * FLUTTER_DEPTH[0] * Math.cos(flutter * FLUTTER_DEPTH[1]);
   // Neighbours turn together in a rolling current. Lighter flakes take longer to fall out of it.
-  if (stir > 0.001) {
-    const x = p.x / EDDY + time * 1.7, y = p.y / EDDY - time * 1.3, z = p.z / EDDY + time;
+  if (stir > STIR_MIN) {
+    const [driftX, driftY, driftZ] = EDDY_DRIFT, [second, depth] = EDDY_MIX;
+    const x = p.x / EDDY + time * driftX, y = p.y / EDDY - time * driftY, z = p.z / EDDY + time * driftZ;
     const swirl = CURRENT * stir / weight;
-    water.x += swirl * (Math.sin(y) + 0.5 * Math.cos(z));
-    water.y += swirl * (Math.cos(x) + 0.5 * Math.sin(z));
-    water.z += swirl * 0.42 * Math.sin(x - y);
+    water.x += swirl * (Math.sin(y) + second * Math.cos(z));
+    water.y += swirl * (Math.cos(x) + second * Math.sin(z));
+    water.z += swirl * depth * Math.sin(x - y);
   }
   speed.lerp(water, 1 - Math.exp(-dt * (1 + stir) / DRAG_S));
   speed.addScaledVector(gust, dt * INERTIA / weight).clampLength(0, MAX_SPEED);
@@ -241,7 +262,7 @@ function flow(f, dt) {
 // Lift snow from several sides of the globe so a shake never sends up a single line.
 function launch(f) {
   const source = Math.random();
-  const axis = source < 0.5 ? "x" : source < 0.75 ? "y" : "z";
+  const axis = source < LAUNCH_SIDES[0] ? "x" : source < LAUNCH_SIDES[1] ? "y" : "z";
   let sign = 1;
   if (axis === "x") sign = Math.cos(f.phase) > 0 ? 1 : -1;
   if (axis === "y") sign = up.y < 0 ? 1 : -1;
@@ -249,8 +270,8 @@ function launch(f) {
   f.asleep = false;
   f.held = 0;
   f.speed.set(0, 0, 0);
-  f.speed[axis] = -sign * LAUNCH * randFloat(0.48, 1);
-  f.speed.addScaledVector(up, randFloat(0.08, 0.34));
+  f.speed[axis] = -sign * LAUNCH * randFloat(...LAUNCH_RANGE);
+  f.speed.addScaledVector(up, randFloat(...LAUNCH_UP));
 }
 
 function wall(f, axis, centre, span) {
@@ -258,7 +279,7 @@ function wall(f, axis, centre, span) {
   if (Math.abs(offset) <= span) return;
   const sign = Math.sign(offset);
   f.p[axis] = centre + sign * span;
-  const rebound = LAUNCH * randFloat(0.48, 1) * Math.sqrt(stir);
+  const rebound = LAUNCH * randFloat(...LAUNCH_RANGE) * Math.sqrt(stir);
   f.speed[axis] = -sign * rebound;
 }
 
@@ -290,7 +311,7 @@ function land(f, initial = false) {
   const { p, speed } = f, z = p.z;
   if (!contact(f)) return;
   const n = f.face.normal, level = n.dot(up), hit = -n.dot(speed);
-  const reach = Math.hypot((p.x - view.centre.x) / FADE_W, (p.y - view.centre.y) / FADE_H);
+  const reach = Math.hypot((p.x - view.centre.x) / FADE_W, (p.y - view.centre.y) / fadeHeight);
   const front = p.z;
   const arrived = initial || (f.age > CLEAR_S && hit > 0 && front - z < CONTACT && resting < flakes.length * COVER);
   if (arrived && stir < SETTLE && level > LAND && reach < LAND_WITHIN
@@ -307,11 +328,10 @@ function land(f, initial = false) {
 
 export function fall(dt) {
   if (!snow.parent || dt <= 0) return;
-  if (sensor.good) pull.copy(sensor.felt).negate();
-  else pull.set(drive.x, drive.y - GRAVITY, drive.z);
+  pullOn(pull);
   if (!time) steady.copy(pull);
   steady.lerp(pull, 1 - Math.exp(-dt / STEADY_S));
-  gust.subVectors(pull, steady).clampLength(0, SHAKE * 2);
+  gust.subVectors(pull, steady).clampLength(0, SHAKE * GUST_MAX);
   up.copy(steady).negate().normalize();
   const impulse = jolt ? JIGGLE + BUILD * stir : 0;
   stir = Math.min(1, Math.max(stir * Math.exp(-dt / CALM_S), gust.length() / SHAKE, impulse));

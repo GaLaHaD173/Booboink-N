@@ -1,11 +1,12 @@
+// The X-ray film and the surface warmth map of each figure, drawn on first use. Front projection, in mm from the
+// centre of the frame. Only the surface moves over the bones.
 import * as THREE from "three";
 import { projectBones } from "./bones.js";
+import { seeded } from "./shared.js";
 
-// Front projection, in mm from the centre of the frame. Only the surface moves over the ribs.
-export const SPAN = 320, HIP_SPAN = 440;
 const FILM_SIZE = 896, THERMAL_SIZE = 256, SEED = 187;
 
-function sheet(size, span = SPAN) {
+function sheet(size, span) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d", { alpha: false });
@@ -35,7 +36,7 @@ function cloud(ctx, x, y, rx, ry, value) {
 }
 
 function branches(ctx, seed, length, count, width, density) {
-  const random = () => ((seed = Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  const random = seeded(seed);
   function fork(x, y, angle, span, w, strength, depth) {
     const path = new Path2D();
     path.moveTo(x, y);
@@ -78,20 +79,17 @@ function lung(ctx, side) {
   ctx.restore();
 }
 
-export function film(rear = false) {
-  if (rear) {
-    const ctx = sheet(FILM_SIZE, HIP_SPAN);
-    cloud(ctx, 0, -100, 166, 210, 85);
-    cloud(ctx, 0, -40, 62, 223, 39);
-    for (const s of [-1, 1]) {
-      cloud(ctx, s * 94, 75, 104, 257, 105);
-      cloud(ctx, s * 109, -32, 62, 75, 27);
-      cloud(ctx, s * 79, 118, 64, 187, 26);
-    }
-    projectBones(ctx, HIP_SPAN, true);
-    return new THREE.CanvasTexture(ctx.canvas);
+function hipFilm(ctx) {
+  cloud(ctx, 0, -100, 166, 210, 85);
+  cloud(ctx, 0, -40, 62, 223, 39);
+  for (const s of [-1, 1]) {
+    cloud(ctx, s * 94, 75, 104, 257, 105);
+    cloud(ctx, s * 109, -32, 62, 75, 27);
+    cloud(ctx, s * 79, 118, 64, 187, 26);
   }
-  const ctx = sheet(FILM_SIZE);
+}
+
+function chestFilm(ctx) {
   cloud(ctx, 0, 7, 192, 350, 103);
   cloud(ctx, 0, 110, 146, 85, 55);
   for (const side of [-1, 1]) {
@@ -115,28 +113,24 @@ export function film(rear = false) {
   ctx.globalCompositeOperation = "source-over";
   const airway = new Path2D("M-2 -125 L-2 -27 M-32 -4 Q-21 -18 -2 -27 L31 -5");
   for (const w of [11, 8, 6]) stroke(ctx, airway, w, "rgba(0,0,0,0.067)");
-  projectBones(ctx, SPAN);
-  return new THREE.CanvasTexture(ctx.canvas);
 }
 
-export function warmth(rear = false) {
-  if (rear) {
-    const ctx = sheet(THERMAL_SIZE, HIP_SPAN);
-    cloud(ctx, 0, -86, 73, 205, 90);
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.scale(side, 1);
-      cloud(ctx, 80, 10, 92, 121, 69);
-      cloud(ctx, 67, 101, 91, 26, 103);
-      cloud(ctx, 51, 144, 45, 140, 88);
-      cloud(ctx, 119, -53, 46, 104, 85);
-      ctx.translate(9, 43);
-      branches(ctx, SEED + side, 44, 9, 3.7, 27);
-      ctx.restore();
-    }
-    return new THREE.CanvasTexture(ctx.canvas);
+function hipWarmth(ctx) {
+  cloud(ctx, 0, -86, 73, 205, 90);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    cloud(ctx, 80, 10, 92, 121, 69);
+    cloud(ctx, 67, 101, 91, 26, 103);
+    cloud(ctx, 51, 144, 45, 140, 88);
+    cloud(ctx, 119, -53, 46, 104, 85);
+    ctx.translate(9, 43);
+    branches(ctx, SEED + side, 44, 9, 3.7, 27);
+    ctx.restore();
   }
-  const ctx = sheet(THERMAL_SIZE);
+}
+
+function chestWarmth(ctx) {
   cloud(ctx, -2, -22, 34, 70, 66);
   cloud(ctx, 8, -83, 98, 64, 69);
   for (const side of [-1, 1]) {
@@ -148,5 +142,20 @@ export function warmth(rear = false) {
     branches(ctx, SEED * 2 + side, 32, 7, 3.5, 21);
     ctx.restore();
   }
+}
+
+// A figure names its body with anatomy and gives the width of both maps in mm with film (figures.js).
+const FILMS = { chest: chestFilm, hips: hipFilm }, WARMTH = { chest: chestWarmth, hips: hipWarmth };
+
+export function film({ anatomy, film: span }) {
+  const ctx = sheet(FILM_SIZE, span);
+  FILMS[anatomy](ctx);
+  projectBones(ctx, span, anatomy);
+  return new THREE.CanvasTexture(ctx.canvas);
+}
+
+export function warmth({ anatomy, film: span }) {
+  const ctx = sheet(THERMAL_SIZE, span);
+  WARMTH[anatomy](ctx);
   return new THREE.CanvasTexture(ctx.canvas);
 }

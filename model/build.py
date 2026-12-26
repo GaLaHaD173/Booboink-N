@@ -1,7 +1,5 @@
-"""Build both figures in headless Blender: meshes, jiggle rigs, the .glb files in site/, .blend files and stills.
-
-& "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" -b --factory-startup -P model/build.py -- [--no-render]
-"""
+"""Build every figure in headless Blender: meshes, jiggle rigs, the .glb files in site/, .blend files and stills."""
+# blender -b --factory-startup -P model/build.py -- [--no-render]
 import argparse
 import hashlib
 import sys
@@ -15,14 +13,16 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
-from booboink import bikini, body, booty, look, rig  # noqa: E402
+from booboink import bikini, body, booty, look, rig, shared  # noqa: E402
 
 OUT, WEB = ROOT / "out", ROOT / "site"
 CORD_BEVEL_RESOLUTION = 3
-MM = 0.001
+# UV layers: fabric coordinates for the shaders, and simulation coordinates for js/cloth.js
+WEAVE, CHART = "weave", "cloth"
 
 
 def arguments():
+    """The options after -- on Blender's command line."""
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser(description="build both figures")
     ap.add_argument("--step", type=float, default=body.SKIN_STEP, help="grid spacing of the bust's skin, metres")
@@ -32,6 +32,7 @@ def arguments():
 
 
 def mesh_object(name, verts, faces, material, normals=None):
+    """A smooth mesh object in the scene, with its own normals when given."""
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts.tolist(), [], faces.tolist())
     me.shade_smooth()
@@ -49,17 +50,11 @@ def set_color(me, name, rgb):
     me.color_attributes.new(name, "FLOAT_COLOR", "POINT").data.foreach_set("color", rgba.ravel().tolist())
 
 
-def set_uv(me, uv):
+def set_uv(me, name, uv):
+    """Per-vertex coordinates in a new UV layer: the GLB carries the first as TEXCOORD_0 and the next as TEXCOORD_1."""
     loops = np.empty(len(me.loops), dtype=np.int32)
     me.loops.foreach_get("vertex_index", loops)
-    me.uv_layers.new(name="weave").data.foreach_set("uv", uv[loops].ravel().tolist())
-
-
-def set_chart(me, chart):
-    """Simulation coordinates for js/cloth.js in a second UV layer; the GLB carries it as TEXCOORD_1."""
-    loops = np.empty(len(me.loops), dtype=np.int32)
-    me.loops.foreach_get("vertex_index", loops)
-    me.uv_layers.new(name="cloth", do_init=False).data.foreach_set("uv", chart[loops].astype(np.float32).ravel())
+    me.uv_layers.new(name=name, do_init=False).data.foreach_set("uv", uv[loops].astype(np.float32).ravel())
     me.uv_layers.active_index = 0
 
 
@@ -72,7 +67,7 @@ def cup_object(name, side, material):
     """One cup with its fabric coordinates and trim distances, and its corner points."""
     verts, quads, corners, weave, trim, rim = bikini.cup(side)
     ob = mesh_object(name, verts, quads, material)
-    set_uv(ob.data, weave)
+    set_uv(ob.data, WEAVE, weave)
     set_color(ob.data, "trim", trim)
     solid = ob.modifiers.new("thickness", "SOLIDIFY")
     solid.thickness, solid.offset, solid.use_rim_only = bikini.CUP_THICKNESS, -1.0, True
@@ -133,34 +128,35 @@ def assemble_booty():
     verts, faces, weave, trim, chart, under, hems = booty.bottoms()
     contacts = hems + [path for i, path in enumerate(paths) if i not in tails]
     skin_verts, skin_faces, shade, shares = booty.skin(contacts)
-    skin = mesh_object("body", skin_verts * MM, skin_faces, look.skin())
+    skin = mesh_object("body", skin_verts * booty.MM, skin_faces, look.skin())
     set_color(skin.data, "occlusion", np.repeat(shade[:, None], 3, axis=1))
-    booty.bind(skin, armature, shares)
+    shared.bind(skin, armature, booty.JOINTS, shares)
 
-    panel = mesh_object("bottoms", verts * MM, faces, cloth)
+    panel = mesh_object("bottoms", verts * booty.MM, faces, cloth)
     set_color(panel.data, "trim", trim)
-    set_uv(panel.data, weave)
-    set_chart(panel.data, chart)
+    set_uv(panel.data, WEAVE, weave)
+    set_uv(panel.data, CHART, chart)
     solid = panel.modifiers.new("hem", "SOLIDIFY")
     solid.thickness, solid.offset, solid.use_rim_only = booty.PANEL_THICKNESS, -1.0, True
-    booty.bind(panel, armature, under)
+    shared.bind(panel, armature, booty.JOINTS, under)
 
-    cords = string_object("bands", [path * MM for path in paths], radii, cloth)
+    cords = string_object("bands", [path * booty.MM for path in paths], radii, cloth)
     centres, chart = booty.rings(paths, tails)
     around = np.array([v.co for v in cords.data.vertices]).reshape(len(centres), -1, 3)
-    if not np.allclose(around.mean(axis=1), centres * MM, atol=1e-6):
+    if not np.allclose(around.mean(axis=1), centres * booty.MM, atol=1e-6):
         raise ValueError("Blender changed the order of the cord rings")
     ring = np.repeat(np.arange(len(centres)), around.shape[1])
-    set_chart(cords.data, chart[ring])
-    booty.bind(cords, armature, booty.weights(centres)[ring])
+    set_uv(cords.data, CHART, chart[ring])
+    shared.bind(cords, armature, booty.JOINTS, booty.weights(centres)[ring])
 
 
 def export(path):
+    """Write the scene as a .glb and print the address the page must ask for."""
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_apply=True,
                               export_skins=True, export_animations=False, export_cameras=False, export_lights=False,
                               export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True)
     version = hashlib.sha256(path.read_bytes()).hexdigest()[:8]
-    print("glb", path, f"{path.stat().st_size / 1e6:.1f} MB, address in site/js/main.js: {path.name}?v={version}")
+    print("glb", path, f"{path.stat().st_size / 1e6:.1f} MB, address in site/js/figures.js: {path.name}?v={version}")
 
 
 def main():

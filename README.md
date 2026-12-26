@@ -35,8 +35,8 @@ The speaker beside zoom turns on sound. A harder collision makes a louder
 boink. Reloading mutes the page again. Try `?lite` on slower devices.
 
 Studio starts with the Christmas outfit. The bell and clapper swing with
-the phone and the center tie. Set `CHRISTMAS` to `false` in
-[stage.js](site/js/stage.js) and reload to use the regular outfit.
+the phone and the center tie. Set `OUTFIT` to `OUTFITS.plain` in
+[figures.js](site/js/figures.js) and reload to use the regular outfit.
 
 ## How it works
 
@@ -49,6 +49,8 @@ the phone and the center tie. Set `CHRISTMAS` to `false` in
   generates both effects in the browser with Web Audio.
 - [Cloth](site/js/cloth.js) slides the rear panel over the skin and swings the
   loose cords.
+- [Figures](site/js/figures.js) lists each model with its framing, springs and
+  parts, and the outfit.
 - [Model scripts](model/booboink/) generate the shape, fabric and rig in Blender.
 
 ## Rebuild the model
@@ -63,7 +65,7 @@ This replaces `site/booboink.glb` and `site/booty.glb` and saves a `.blend` file
 of each in `out/`. Omit `--no-render` to also render stills in `out/`.
 
 The build prints the address of each model, such as `booty.glb?v=3f4ad9c5`. When
-a model changed, put its new address at the top of [main.js](site/js/main.js), so
+a model changed, put its new address in [figures.js](site/js/figures.js), so
 that a cache in front of the site never serves the old one.
 
 ## Disclaimer

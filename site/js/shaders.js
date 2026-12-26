@@ -1,5 +1,7 @@
+// One vertex and one fragment shader for the eight looks other than Studio; uMode picks the look.
 import { finishes } from "./finishes.js";
 import { FADE } from "./look.js";
+import { nearer } from "./shared.js";
 import { FADE_W } from "./stage.js";
 import { areaChange } from "./strain.js";
 
@@ -32,8 +34,7 @@ void main() {
   vMask = color.r;
   int corner = gl_VertexID % 3;
   vCorner = vec3(corner == 0, corner == 1, corner == 2);
-  vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, uLift, 0.0));
-  gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+  ${nearer("mvPosition", "uLift")}
 }`;
 
 export const fragmentShader = `

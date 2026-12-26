@@ -1,7 +1,10 @@
+// Stress map: how the skin weights change across the surface, from which the shader estimates stretch.
 import * as THREE from "three";
 
 // Five joint weights sum to one, so the four differences from the first joint describe the whole rig.
 const CHANNELS = 4;
+// A normal this close to straight up or down takes its tangent from the other axis. The shader does the same.
+const STEEP = 0.9, FLAT_AREA = 1e-12;
 
 export function strainGeometry(geometry) {
   const { position, normal, skinIndex, skinWeight } = geometry.attributes;
@@ -27,7 +30,7 @@ export function strainGeometry(geometry) {
       ab.fromBufferAttribute(position, v).sub(a);
       ac.fromBufferAttribute(position, w).sub(a);
       const area = n.crossVectors(ab, ac).length();
-      if (area < 1e-12) continue;
+      if (area < FLAT_AREA) continue;
       const base = weights[CHANNELS * u + k];
       slope.copy(ab).multiplyScalar(weights[CHANNELS * w + k] - base);
       slope.addScaledVector(ac, base - weights[CHANNELS * v + k]);
@@ -42,7 +45,7 @@ export function strainGeometry(geometry) {
     }
     for (let i = 0; i < count; i++) {
       n.fromBufferAttribute(normal, i).normalize();
-      if (Math.abs(n.y) > 0.9) ab.set(1, 0, 0);
+      if (Math.abs(n.y) > STEEP) ab.set(1, 0, 0);
       else ab.set(0, 1, 0);
       ab.cross(n).normalize();
       ac.crossVectors(n, ab);
@@ -62,7 +65,7 @@ export function strainGeometry(geometry) {
 // Differentiate the same skinning transform as the vertex shader along two unit tangents.
 export const areaChange = `
 vec3 N = normalize(normal);
-vec3 T = normalize(cross(abs(N.y) > 0.9 ? vec3(1,0,0) : vec3(0,1,0), N));
+vec3 T = normalize(cross(abs(N.y) > ${STEEP} ? vec3(1,0,0) : vec3(0,1,0), N));
 vec3 B = cross(N, T);
 vec4 origin = getBoneMatrix(0.0) * skinVertex;
 mat4 offsets = bindMatrixInverse * mat4(

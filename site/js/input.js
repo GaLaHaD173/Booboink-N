@@ -1,11 +1,13 @@
 // What moves the springs: the motion sensor (shake and tilt) and fingers dragging.
 import * as THREE from "three";
 import { drive, nudge, springs } from "./physics.js";
+import { GRAVITY } from "./shared.js";
 import { camera, metresPerPixel, view } from "./stage.js";
 
-const SHAKE_GAIN = 1.5, TILT_GAIN = 0.35, GRAVITY_BLEND = 0.04, GRAVITY = 9.81;
+const SHAKE_GAIN = 1.5, TILT_GAIN = 0.35, GRAVITY_BLEND = 0.04;
 const DRAG_GAIN = 6.0, DRAG_MEMORY_MS = 1000;
-let reachMetres = 0.085, gripTop = Infinity;
+// The grip entry of the figure on show (figures.js).
+let grip = { reach: 0, top: Infinity };
 // Android reports the reaction to gravity (+9.81 on the axis pointing up); iOS reports the opposite sign.
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
 
@@ -48,11 +50,17 @@ addEventListener("click", (e) => {
 const held = new Map();
 let draggedAt = -Infinity, sweep;
 
-export function resetGrip(rear) {
+export function resetGrip(figureGrip) {
   held.clear();
   draggedAt = -Infinity;
-  reachMetres = rear ? 0.109 : 0.085;
-  gripTop = rear ? 0.045 : Infinity;
+  grip = figureGrip;
+}
+
+// What a loose thing on the figure feels, in metres per second squared: the sensor's own reading, or where there
+// is none the drive with gravity down the screen.
+export function pullOn(target) {
+  if (sensor.good) return target.copy(felt).negate();
+  return target.set(drive.x, drive.y - GRAVITY, drive.z);
 }
 
 export function onDrag(fn) {
@@ -65,8 +73,8 @@ export function dragging() {
 }
 
 function springAt(x, y) {
-  if ((innerHeight / 2 - y) * metresPerPixel + view.centre.y >= gripTop) return null;
-  let best = null, reach = reachMetres / metresPerPixel;
+  if ((innerHeight / 2 - y) * metresPerPixel + view.centre.y >= grip.top) return null;
+  let best = null, reach = grip.reach / metresPerPixel;
   for (const s of springs) {
     s.bone.getWorldPosition(point).project(camera);
     const d = Math.hypot((point.x * 0.5 + 0.5) * innerWidth - x, (0.5 - point.y * 0.5) * innerHeight - y);
@@ -81,14 +89,14 @@ addEventListener("pointerdown", (e) => {
 });
 for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => held.delete(e.pointerId));
 addEventListener("pointermove", (e) => {
-  const grip = held.get(e.pointerId);
-  if (!grip) return;
-  if (grip.spring) {
+  const finger = held.get(e.pointerId);
+  if (!finger) return;
+  if (finger.spring) {
     draggedAt = performance.now();
     const gain = metresPerPixel * DRAG_GAIN;
-    nudge(grip.spring, (e.clientX - grip.x) * gain, (grip.y - e.clientY) * gain);
+    nudge(finger.spring, (e.clientX - finger.x) * gain, (finger.y - e.clientY) * gain);
   }
-  sweep?.(e.pointerId, grip.x, grip.y, e.clientX, e.clientY);
-  grip.x = e.clientX;
-  grip.y = e.clientY;
+  sweep?.(e.pointerId, finger.x, finger.y, e.clientX, e.clientY);
+  finger.x = e.clientX;
+  finger.y = e.clientY;
 });

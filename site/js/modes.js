@@ -1,9 +1,10 @@
+// The look button: Studio and the eight other looks, which swap every mesh to one shared shader.
 import * as THREE from "three";
 import { ornaments, swingBell } from "./christmas.js";
 import { addButton } from "./counter.js";
 import { studioMap } from "./finishes.js";
 import { enableHeat, heat, heatScale, updateHeat } from "./heat.js";
-import { film, warmth, SPAN, HIP_SPAN } from "./imaging.js";
+import { film, warmth } from "./imaging.js";
 import { noiseMap, surface } from "./look.js";
 import { springs } from "./physics.js";
 import { fragmentShader, vertexShader } from "./shaders.js";
@@ -24,14 +25,15 @@ const LOOKS = [
 ];
 const MODE = Object.fromEntries(LOOKS.map(([name], i) => [name, i]));
 const word = (mode) => LOOKS[mode][0].toLowerCase();
-const HOT_SPEED = 0.45, WARM_RATE = 6, COOL_RATE = 1.2, FLASH_RATE = 5;
+const HOT_SPEED = 0.45, WARM_RATE = 6, COOL_RATE = 1.2, FLASH_RATE = 5, SOFT_FLASH = 0.76;
+const MM_PER_M = 1000;
 const button = document.getElementById("look"), views = new WeakMap();
 let view, parts, studioLights;
 const uniforms = {
   uFade: fade, uMode: { value: MODE.STUDIO }, uTime: { value: 0 },
   uSpeed: { value: new THREE.Vector2() }, uFlash: { value: 0 }, uMotion: { value: 0 },
   uHeat: { value: heat }, uHeatScale: heatScale,
-  uMap: { value: null }, uNoise: { value: null }, mapScale: { value: 1000 / SPAN },
+  uMap: { value: null }, uNoise: { value: null }, mapScale: { value: 1 },
 };
 
 function filter({ fabric, cup, lift }) {
@@ -41,17 +43,18 @@ function filter({ fabric, cup, lift }) {
   });
 }
 
-export function enableLooks(model, rear) {
+// figure is the model's entry in figures.js.
+export function enableLooks(model, figure) {
   if (!views.has(model)) {
     const meshes = [];
     model.traverse((mesh) => {
       if (!mesh.isMesh) return;
       meshes.push({ mesh, surface: surface(mesh), geometry: mesh.geometry, studio: mesh.material });
     });
-    views.set(model, { meshes, rear });
+    views.set(model, { meshes, figure });
   }
   view = views.get(model);
-  uniforms.mapScale.value = 1000 / (rear ? HIP_SPAN : SPAN);
+  uniforms.mapScale.value = MM_PER_M / figure.film;
   parts = view.meshes;
   show(uniforms.uMode.value);
   button.disabled = false;
@@ -75,10 +78,11 @@ function show(mode) {
   uniforms.uSpeed.value.set(0, 0);
   const thermal = mode === MODE.THERMAL;
   thermalCamera(thermal);
-  enableHeat(thermal || mode === MODE.TOUCH, thermal, view.rear);
+  enableHeat(thermal || mode === MODE.TOUCH, thermal, view.figure.heat);
   if (!studio) uniforms.uNoise.value = noiseMap();
   if (thermal || mode === MODE.XRAY) {
-    uniforms.uMap.value = thermal ? (view.temperature ??= warmth(view.rear)) : (view.radiograph ??= film(view.rear));
+    const { figure } = view;
+    uniforms.uMap.value = thermal ? (view.temperature ??= warmth(figure)) : (view.radiograph ??= film(figure));
   } else if (mode === MODE.METAL || mode === MODE.BUBBLE || mode === MODE.JELLY) {
     uniforms.uMap.value = studioLights ??= studioMap();
   }
@@ -109,7 +113,7 @@ button.addEventListener("click", () => {
 });
 
 export function flash(hard) {
-  if (uniforms.uMode.value === MODE.THERMAL) uniforms.uFlash.value = hard ? 1 : 0.76;
+  if (uniforms.uMode.value === MODE.THERMAL) uniforms.uFlash.value = hard ? 1 : SOFT_FLASH;
 }
 
 export function updateLook(dt) {

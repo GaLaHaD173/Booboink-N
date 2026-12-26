@@ -2,6 +2,7 @@
 import numpy as np
 
 from . import body
+from .shared import arc_length, nearest, smoothstep
 
 # cup corners in the breast chart, radians off the forward axis: (outward, up)
 APEX, INNER, OUTER = (0.0, 1.26), (-0.92, -0.67), (1.0, -0.67)
@@ -13,12 +14,18 @@ HEM_WIDTH, HEM_RISE = 0.0055, 0.00085
 GATHERS = ((0.12, 0.32, 0.0038, 0.022), (0.23, 0.29, 0.0032, 0.034), (0.32, 0.17, 0.0045, 0.026),
            (0.48, -0.04, 0.0042, 0.019), (0.64, -0.23, 0.0037, 0.029), (0.74, -0.35, 0.0034, 0.038),
            (0.86, -0.42, 0.0041, 0.025))
-GATHER_RISE = 0.0015
+# how much the gathers lean to the cup's own side, and where the folds start to show past the hem
+GATHER_RISE, GATHER_LEAN, FOLDS_FROM = 0.0015, 0.09, 0.012
+# tension folds under the neck strap: their lean (both cups, then by side), width (metres, growth downward) and
+# how far they part going down
 STRAP_RISE, STRAP_LENGTH = 0.00095, 0.036
+STRAP_LEAN, STRAP_WIDTH, STRAP_SPREAD = (0.04, 0.035), (0.0018, 0.055), 0.17
 # grid of a cup in metres: this fine along its edges, where the hem and its stitches are, growing by the factor per
 # step to this coarse inside
 CUP_STEP, CUP_GROWTH = (0.0015, 0.003), 1.3
 STRING_R = 0.0021
+# a cord is laid this many radii off the skin, in this many rounds of pushing out and smoothing
+STRING_CLEAR, LAY_ROUNDS = 1.05, (4, 6)
 # a cord thins where it runs into a cup corner: radius factor at the corner, and the length over which it fills out
 TAPER = (0.72, 0.004)
 # the centre tie comes first among the ties from strings(): it hangs free, the others lie on the skin
@@ -27,22 +34,25 @@ CENTRE_TIE = 0
 STRING_POINTS = (24, 50, 40)
 # how far the top end of a neck tie sits below the crop and in front of the skin
 NECK_INSET = 0.004
-# Contact shade beside cords and hems fades between two distances in cord radii. Under two skin grid steps it shows teeth.
+# Contact shade beside cords and hems fades between two distances in cord radii. Under two skin grid steps it shows
+# teeth.
 CONTACT_SHADE = 0.38
 CONTACT_FADE = (4.8, 0.4)
 # the page reads these back: distance to the cup edge and to its bottom edge, stored as 0..1 over these ranges
 TRIM_RANGE = (0.02, 0.04)
 NECK_X = 0.058
+# a ray from the breast centre looks for the skin over this range in metres, in this many steps, then halves
+TRACE_RANGE, TRACE_STEPS, TRACE_HALVINGS = (0.01, 0.20), 160, 24
 
 
 def trace(origin, dirs, offset):
     """First point along each ray from origin where the body field reaches offset."""
-    r = np.linspace(0.01, 0.20, 160)
+    r = np.linspace(*TRACE_RANGE, TRACE_STEPS)
     p = origin + dirs[:, None, :] * r[None, :, None]
     f = body.sdf(p.reshape(-1, 3)).reshape(len(dirs), -1) - offset
     i = np.maximum(np.argmax(f > 0, axis=1), 1)
     lo, hi = r[i - 1], r[i]
-    for _ in range(24):
+    for _ in range(TRACE_HALVINGS):
         mid = (lo + hi) / 2
         inside = body.sdf(origin + dirs * mid[:, None]) - offset < 0
         lo, hi = np.where(inside, mid, lo), np.where(inside, hi, mid)
@@ -65,14 +75,14 @@ def relief(s, side, edge, low, weave):
     pleat = np.zeros_like(edge)
     span = body.BREAST_RX * (OUTER[0] - INNER[0])
     for centre, slope, width, length in GATHERS:
-        x = (s - centre) * span - (slope + side * 0.09) * low
+        x = (s - centre) * span - (slope + side * GATHER_LEAN) * low
         pleat += np.exp(-(x / width) ** 2 - (low / length) ** 2)
     down = body.BREAST_RX * APEX[1] - weave[:, 1]
-    across = weave[:, 0] - down * (0.04 + side * 0.035)
-    width = 0.0018 + down * 0.055
-    pull = np.exp(-((np.abs(across) - 0.17 * down) / width) ** 2 - (down / STRAP_LENGTH) ** 2)
+    across = weave[:, 0] - down * (STRAP_LEAN[0] + side * STRAP_LEAN[1])
+    width = STRAP_WIDTH[0] + down * STRAP_WIDTH[1]
+    pull = np.exp(-((np.abs(across) - STRAP_SPREAD * down) / width) ** 2 - (down / STRAP_LENGTH) ** 2)
     folds = GATHER_RISE * pleat + STRAP_RISE * pull
-    return HEM_RISE * rolled + body.smoothstep(HEM_WIDTH, 0.012, edge) * folds
+    return HEM_RISE * rolled + smoothstep(HEM_WIDTH, FOLDS_FROM, edge) * folds
 
 
 def cup(side):
@@ -111,12 +121,12 @@ def cup(side):
     return verts, quads, corners, weave, trim, rim
 
 
-def lay(path, rounds=4):
+def lay(path):
     """Pull a polyline taut over the body: points inside are pushed out, the rest stay where the line runs."""
     p = np.array(path, dtype=np.float64)
-    offset = STRING_R * 1.05
-    for _ in range(rounds):
-        for _ in range(6):
+    offset = STRING_R * STRING_CLEAR
+    for _ in range(LAY_ROUNDS[0]):
+        for _ in range(LAY_ROUNDS[1]):
             d = body.sdf(p) - offset
             p[1:-1] -= (np.minimum(d, 0.0)[:, None] * body.grad(p))[1:-1]
         p[1:-1] = (p[:-2] + 2 * p[1:-1] + p[2:]) / 4
@@ -126,6 +136,7 @@ def lay(path, rounds=4):
 
 
 def line(a, b, n):
+    """n points evenly from a to b."""
     return np.asarray(a) + (np.asarray(b) - np.asarray(a)) * np.linspace(0, 1, n)[:, None]
 
 
@@ -146,13 +157,13 @@ def string_radii(paths, between=None):
     tip, length = TAPER
     out = []
     for i, path in enumerate(paths):
-        s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+        s = arc_length(path)
         from_cup = np.minimum(s, s[-1] - s) if i == between else s
-        out.append(tip + (1.0 - tip) * body.smoothstep(0.0, length, from_cup))
+        out.append(tip + (1.0 - tip) * smoothstep(0.0, length, from_cup))
     return out
 
 
 def contact_shade(p, paths):
     """Darken skin near the binding and cords."""
-    _, gap = body.nearest(p, np.vstack(paths))
-    return 1.0 - CONTACT_SHADE * body.smoothstep(CONTACT_FADE[0] * STRING_R, CONTACT_FADE[1] * STRING_R, gap)
+    _, gap = nearest(p, np.vstack(paths))
+    return 1.0 - CONTACT_SHADE * smoothstep(CONTACT_FADE[0] * STRING_R, CONTACT_FADE[1] * STRING_R, gap)

@@ -1,21 +1,23 @@
 // The stage: renderer, lights, and a camera that frames the figure and zooms.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { FIGURES, OUTFIT } from "./figures.js";
 
-export const CHRISTMAS = true;
-const TARGET = new THREE.Vector3(0, 0.012, 0.09), CAMERA_RAISE = 0.02, FOV = 18;
-const FRONT = { width: 0.35, height: 0.25, fade: 0.143, centre: 0.012 };
-const REAR = { width: 0.402, height: 0.304, fade: 0.19, centre: -0.003 };
+// The page opens framed on the first figure, before its model is there.
+let fit = Object.values(FIGURES)[0].frame;
+const TARGET = new THREE.Vector3(0, fit.centre, 0.09), CAMERA_RAISE = 0.02, FOV = 18, NEAR = 0.1, FAR = 10;
 export const FADE_W = 0.315;
-export let FADE_H = FRONT.fade;
-let fit = FRONT;
-const ZOOM_MAX = 3, ZOOM_EASE = 10;
+export let fadeHeight = fit.fade;
+const ZOOM_MAX = 3, ZOOM_EASE = 10, ZOOM_DONE = 1e-4;
 const SENSOR_WIDTH = 320;
-const KEY = { color: CHRISTMAS ? 0xffead8 : 0xfff2ea, intensity: 3.0, from: [-1.3, 1.15, 0.98] };
+const KEY = { color: OUTFIT.key, intensity: 3.0, from: [-1.3, 1.15, 0.98] };
 const FILL = { color: 0xdee8ff, intensity: 0.38, from: [0.9, 0.28, 1.0] };
-const RIM = { color: CHRISTMAS ? 0xffd5ae : 0xffded7, intensity: 2.05, from: [1.15, 0.5, -1.05] };
+const RIM = { color: OUTFIT.rim, intensity: 2.05, from: [1.15, 0.5, -1.05] };
 const AMBIENT = { sky: 0xfff4ec, ground: 0xb4767c, intensity: 0.46 };
-const SHADOW = { size: 1024, bias: -0.0004, normalBias: 0.0017, intensity: 0.67, radius: 4 };
+const SHADOW = { size: 1024, bias: -0.0004, normalBias: 0.0017, intensity: 0.67, radius: 4, reach: 0.25, near: 0.5,
+                 far: 3 };
+// The reflected room: how much it is blurred when it is made, and how strongly it lights the scene.
+const ROOM = { blur: 0.04, intensity: 0.24 };
 // How finely and how fully the scene is drawn, best first. A device that cannot keep up moves down the list.
 const QUALITY = [
   { pixelRatio: 1.5, shadows: true },
@@ -23,7 +25,7 @@ const QUALITY = [
   { pixelRatio: 1, shadows: false },
   { pixelRatio: 0.75, shadows: false },
 ];
-export const LOWEST_QUALITY = QUALITY.length - 1;
+const LOWEST_QUALITY = QUALITY.length - 1;
 const params = new URLSearchParams(location.search);
 // ?lite is where a device that cannot keep up ends: the lowest level, and no edge smoothing, which halved the
 // frame time of a 2018 iPad and can only be chosen when the renderer is made. The page reloads itself into it
@@ -47,10 +49,10 @@ document.body.prepend(renderer.domElement);
 
 export const scene = new THREE.Scene();
 if (!OFF.has("env")) {
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), ROOM.blur).texture;
 }
-scene.environmentIntensity = 0.24;
-export const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 10);
+scene.environmentIntensity = ROOM.intensity;
+export const camera = new THREE.PerspectiveCamera(FOV, 1, NEAR, FAR);
 
 function light({ color, intensity, from }) {
   const lamp = new THREE.DirectionalLight(color, intensity);
@@ -63,7 +65,8 @@ const key = light(KEY);
 key.shadow.mapSize.set(SHADOW.size, SHADOW.size);
 Object.assign(key.shadow, { bias: SHADOW.bias, normalBias: SHADOW.normalBias, intensity: SHADOW.intensity,
                             radius: SHADOW.radius });
-Object.assign(key.shadow.camera, { left: -0.25, right: 0.25, top: 0.25, bottom: -0.25, near: 0.5, far: 3 });
+Object.assign(key.shadow.camera, { left: -SHADOW.reach, right: SHADOW.reach, top: SHADOW.reach, bottom: -SHADOW.reach,
+                                   near: SHADOW.near, far: SHADOW.far });
 light(FILL);
 light(RIM);
 scene.add(new THREE.HemisphereLight(AMBIENT.sky, AMBIENT.ground, AMBIENT.intensity));
@@ -111,7 +114,7 @@ function frame() {
   metresPerPixel = 2 * d * t / h;
   const reach = renderer.getPixelRatio() / metresPerPixel;
   fade.value.set(innerWidth * renderer.getPixelRatio() / 2, h * renderer.getPixelRatio() / 2, FADE_W * reach,
-                 FADE_H * reach);
+                 fadeHeight * reach);
 }
 
 function resize() {
@@ -121,10 +124,11 @@ function resize() {
 addEventListener("resize", resize);
 resize();
 
-export function frameModel(rear) {
-  fit = rear ? REAR : FRONT;
+// frame is a figure's entry of that name in figures.js.
+export function frameModel(frame) {
+  fit = frame;
   TARGET.y = fit.centre;
-  FADE_H = fit.fade;
+  fadeHeight = fit.fade;
   resize();
 }
 
@@ -133,7 +137,7 @@ export function zoomBy(factor) {
 }
 
 export function easeZoom(dt) {
-  if (Math.abs(zoomGoal - zoom) <= 1e-4) return;
+  if (Math.abs(zoomGoal - zoom) <= ZOOM_DONE) return;
   zoom += (zoomGoal - zoom) * Math.min(1, dt * ZOOM_EASE);
   frame();
 }

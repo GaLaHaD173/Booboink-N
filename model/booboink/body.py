@@ -1,7 +1,9 @@
-"""Bust as a signed distance field in metres: +x subject's left, -y front, +z up, origin on the midline at bust height."""
+"""Bust as a distance field in metres: +x subject's left, -y front, +z up, origin on the midline at bust height."""
 import math
 
 import numpy as np
+
+from .shared import quads, smoothstep
 
 SKIN_STEP = 0.004
 # Nominal lengths across half the chest and along the torso, in metres.
@@ -21,7 +23,9 @@ CHEST = np.array([
     (0.21, 0.140, 0.078, 0.030),
 ])
 SECTION_POWER = 2.4
-PROFILE_SMOOTH = 0.03
+# the sections are read every PROFILE_STEP of height and blended over PROFILE_SMOOTH; inside, the wall's distance
+# stops at WALL_DEPTH
+PROFILE_SMOOTH, PROFILE_STEP, WALL_DEPTH = 0.03, 0.02, -0.08
 
 BREAST_X, BREAST_Z, BREAST_EMBED = 0.082, 0.0, 0.022
 BREAST_RX, BREAST_RY, BREAST_RZ_TOP, BREAST_RZ_BOTTOM = 0.078, 0.078, 0.075, 0.064
@@ -47,22 +51,18 @@ WEIGHT_DEPTH = (-0.07, -0.02)
 # share of that weight that goes to the tip bone, by depth along the axis in metres: none behind the first, all of
 # it from the second, the apex
 TIP_DEPTH = (0.02, BREAST_RY)
-OCCLUSION_STRENGTH = 0.7
+# a probe counts once it is this much blocked
+OCCLUSION_STRENGTH, OCCLUSION_SLACK = 0.7, 0.05
 # occlusion probes along the normal: distance and weight
 OCCLUSION = ((0.004, 0.35), (0.010, 0.25), (0.020, 0.20), (0.035, 0.12), (0.050, 0.08))
-NEAREST_CHUNK = 4000
 PROJECT_ROUNDS = 6
 
-_ZU = np.arange(CHEST[0, 0], CHEST[-1, 0] + 1e-9, 0.02)
+_ZU = np.arange(CHEST[0, 0], CHEST[-1, 0] + 1e-9, PROFILE_STEP)
 _VU = np.stack([np.interp(_ZU, CHEST[:, 0], CHEST[:, i]) for i in (1, 2, 3)], axis=1)
 
 
-def smoothstep(e0, e1, x):
-    t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
-    return t * t * (3.0 - 2.0 * t)
-
-
 def smin(a, b, k):
+    """Smooth minimum of two distances: a union whose seam is rounded over the width k."""
     h = np.clip(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
     return b + (a - b) * h - k * h * (1.0 - h)
 
@@ -81,15 +81,17 @@ def front(z):
 
 
 def wall(x, y, z):
+    """Distance to the chest wall: a superellipse section at every height."""
     a, b, yc = profile(z)
     n = SECTION_POWER
     u, v = np.abs(x) / a, np.abs(y - yc) / b
     q = np.maximum((u ** n + v ** n) ** (1.0 / n), 1e-3)
     g = q ** (1.0 - n) * np.hypot(u ** (n - 1.0) / a, v ** (n - 1.0) / b) + 1e-9
-    return np.maximum((q - 1.0) / g, -0.08)
+    return np.maximum((q - 1.0) / g, WALL_DEPTH)
 
 
 def breast_centre(side=1):
+    """Centre of one breast, set into the chest wall."""
     return np.array([side * BREAST_X, front(BREAST_Z) + BREAST_EMBED, BREAST_Z])
 
 
@@ -177,20 +179,11 @@ def tip_share(p, side):
     return smoothstep(*TIP_DEPTH, (p - breast_centre(side)) @ breast_axes(side)[0])
 
 
-def nearest(p, samples):
-    """Index and distance of the nearest sample for each point, in chunks to keep memory flat."""
-    index, dist = np.empty(len(p), dtype=np.int64), np.empty(len(p))
-    for i in range(0, len(p), NEAREST_CHUNK):
-        d = np.linalg.norm(p[i:i + NEAREST_CHUNK, None, :] - samples[None, :, :], axis=2)
-        index[i:i + NEAREST_CHUNK], dist[i:i + NEAREST_CHUNK] = d.argmin(axis=1), d.min(axis=1)
-    return index, dist
-
-
 def occlusion(p, n):
     """1 in the open, toward 0 in the fold and the cleavage: how much of the space along the normal is free."""
     occ = np.zeros(len(p))
     for h, w in OCCLUSION:
-        occ += w * np.clip((h - sdf(p + n * h)) / h - 0.05, 0.0, 1.0)
+        occ += w * np.clip((h - sdf(p + n * h)) / h - OCCLUSION_SLACK, 0.0, 1.0)
     return 1.0 - OCCLUSION_STRENGTH * occ
 
 
@@ -244,7 +237,7 @@ def mesh(step=SKIN_STEP):
         grid[:, [0, -1], 1] = Y_BACK
         grid[[0, -1], :, 2] = ends
     index = np.arange(len(p)).reshape(rows + 1, 2 * cols + 1)
-    faces = np.stack([index[:-1, :-1], index[:-1, 1:], index[1:, 1:], index[1:, :-1]], axis=2).reshape(-1, 4)
+    faces = quads(index).reshape(-1, 4)
     # Blender splits quads from corner 0 to 2. Give it the shorter diagonal.
     a, b, c, d = p[faces.T]
     flip = np.linalg.norm(a - c, axis=1) > np.linalg.norm(b - d, axis=1)
