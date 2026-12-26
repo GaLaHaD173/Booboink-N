@@ -17,6 +17,8 @@ from booboink import bikini, body, booty, look, rig, shared  # noqa: E402
 
 OUT, WEB = ROOT / "out", ROOT / "site"
 CORD_BEVEL_RESOLUTION = 3
+# characters of a file's sha256 in its address; the deploy in the private repo cuts the same number
+ADDRESS_DIGITS = 8
 # UV layers: fabric coordinates for the shaders, and simulation coordinates for js/cloth.js
 WEAVE, CHART = "weave", "cloth"
 
@@ -155,11 +157,12 @@ def export(path):
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_apply=True,
                               export_skins=True, export_animations=False, export_cameras=False, export_lights=False,
                               export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True)
-    version = hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+    version = hashlib.sha256(path.read_bytes()).hexdigest()[:ADDRESS_DIGITS]
     print("glb", path, f"{path.stat().st_size / 1e6:.1f} MB, address in site/js/figures.js: {path.name}?v={version}")
 
 
 def main():
+    """Assemble, export and save each figure in turn, then render its stills unless told not to."""
     args = arguments()
     OUT.mkdir(exist_ok=True)
     WEB.mkdir(exist_ok=True)
