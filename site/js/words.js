@@ -191,7 +191,7 @@ function pick(tags) {
 }
 
 const asked = new URLSearchParams(location.search).get("lang");
-const language = pick(asked ? [asked] : navigator.languages ?? [navigator.language]);
+export const language = pick(asked ? [asked] : navigator.languages ?? [navigator.language]);
 export const words = { ...ENGLISH, ...TRANSLATIONS[language] };
 
 for (const element of document.querySelectorAll("[data-word]")) {

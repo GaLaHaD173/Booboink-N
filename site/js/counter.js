@@ -48,6 +48,10 @@ export function addJiggle() {
   pop(tags.jiggles);
 }
 
+export function pendingJiggles() {
+  return unsent.jiggles + (flying?.jiggles ?? 0);
+}
+
 // A button counts once per page, however often it is pressed. counter/stats.go lists the names it accepts.
 export function addButton(name) {
   if (used.has(name)) return;

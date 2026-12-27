@@ -7,6 +7,7 @@ import { countFrame, loadFailed, showLoading } from "./hud.js";
 import { dragging, resetGrip } from "./input.js";
 import { materialFor } from "./look.js";
 import { advance, attach, onBoink, onJiggle } from "./physics.js";
+import { cheer } from "./race.js";
 import { OFF, camera, easeZoom, frameModel, renderer, scene } from "./stage.js";
 import { dress, ornaments, swingBell } from "./christmas.js";
 import { fall, shakeSnow, startSnow } from "./snow.js";
@@ -85,6 +86,7 @@ onBoink((hard, speed) => {
 
 onJiggle(() => {
   addJiggle();
+  cheer();
   shakeSnow();
 });
 

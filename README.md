@@ -13,6 +13,11 @@ asks its own server for `api/counts`. The demo answers with shared counters.
 A local copy gets no answer, so it keeps both counts in the current tab,
 resets them on reload and sends nothing.
 
+The demo also runs a race between countries that starts again at 00:00 UTC
+each day: a row of flags under the figure, with today's leader on the right.
+Tap a flag for its count, or a counter for the top ten. A local copy has no
+race.
+
 ## Run locally
 
 From the project root, start a static server with Python 3.
@@ -80,4 +85,5 @@ project are [GitHub Sponsors](https://github.com/sponsors/SlimeCodex) and
 ## License
 
 [MIT](LICENSE). The bundled three.js 0.170.0 files retain their
-[MIT license](site/vendor/three/LICENSE).
+[MIT license](site/vendor/three/LICENSE), and so do the flags from flag-icons
+7.10.0 ([MIT license](site/vendor/flag-icons/LICENSE)).
