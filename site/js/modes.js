@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { ornaments, swingBell } from "./christmas.js";
-import { addButton } from "./counter.js";
+import { addButton } from "./totals.js";
 import { studioMap } from "./finishes.js";
 import { enableHeat, heat, heatScale, updateHeat } from "./heat.js";
 import { film, warmth, SPAN, HIP_SPAN } from "./imaging.js";

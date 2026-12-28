@@ -83,7 +83,7 @@
               text-transform: uppercase; }
   #sheet p { margin: 0 0 0.5rem; }
   #sheet a { color: #f0c4d4; }
-  /* js/counter.js sets data-counts="local" where no counter service answers. */
+  /* js/totals.js sets data-counts="local" where no counter service answers. */
   #sheet .local, [data-counts="local"] #sheet .shared { display: none; }
   [data-counts="local"] #sheet .local { display: block; }
   #sheet form { display: flex; justify-content: space-between; align-items: center; margin: 0.75rem 0 0;
@@ -103,6 +103,8 @@
      still holds such copies would mix them with new ones; under a new address it fetches them all again. -->
 <!-- The three.js addresses end in the start of each file's sha256: Cloudflare keeps a copy per address, so a changed
      file needs its new one here. -->
+<!-- totals.js must not be named counter.js: ad blockers stop /js/counter.js? (a rule of EasyPrivacy), and without that
+     one module the page does not start. -->
 <script type="importmap">
 { "imports": { "three": "./vendor/three/build/three.module.js?v=ce1fa418",
                "three/addons/loaders/GLTFLoader.js":
@@ -111,7 +113,7 @@
                  "./vendor/three/examples/jsm/environments/RoomEnvironment.js?v=85869bdd",
                "./vendor/three/examples/jsm/utils/BufferGeometryUtils.js":
                  "./vendor/three/examples/jsm/utils/BufferGeometryUtils.js?v=c25b7930",
-               "./js/counter.js": "./js/counter.js?v=2", "./js/hud.js": "./js/hud.js?v=2",
+               "./js/totals.js": "./js/totals.js?v=2", "./js/hud.js": "./js/hud.js?v=2",
                "./js/input.js": "./js/input.js?v=2", "./js/look.js": "./js/look.js?v=2",
                "./js/physics.js": "./js/physics.js?v=2", "./js/stage.js": "./js/stage.js?v=2",
                "./js/words.js": "./js/words.js?v=2" } }
