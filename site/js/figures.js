@@ -5,9 +5,14 @@
 export const FIGURES = {
   front: {
     file: "booboink.glb?v=b0fe1353",
-    title: "Boobies Boink Simulator",
+    // The name on the title and on the button that leads here, and that button's drawing as a path in a box of 24.
+    name: "Boobies",
+    icon: "M3 16.5a4 4 0 1 0 8 0 4 4 0 1 0-8 0M13 17a4 4 0 1 0 8 0 4 4 0 1 0-8 0"
+      + "M7.5 12.5C8 8.5 10 5.5 13 4c1 3 2.5 6 3.8 9M13 4c2-1.6 4.6-1.6 6.6 0-2 1.6-4.6 1.6-6.6 0z",
     // Metres the camera must fit, the height of the ellipse the picture fades out in, and the height it looks at.
     frame: { width: 0.35, height: 0.25, fade: 0.143, centre: 0.012 },
+    // How deep the upright axis runs that the body turns about when it shakes: the middle of the trunk, in metres.
+    axis: -0.06,
     // The bone names of model/booboink/rig.py and its breast radius, then the springs of physics.js.
     rig: {
       bones: ["breast_L", "breast_R"], tips: ["tip_L", "tip_R"],
@@ -27,10 +32,13 @@ export const FIGURES = {
   },
   rear: {
     file: "booty.glb?v=331bdae2",
-    title: "Booty Boink Simulator",
+    name: "Booty",
+    icon: "M12 7.5C8 5.5 4 8.5 4 13c0 4.5 3.5 8 8 8s8-3.5 8-8c0-4.5-4-7.5-8-5.5zM12 7.5c1.7 3 1.7 6.5.4 9.5"
+      + "M12 7.5C12 5 13.8 3 17 3c0 2.5-1.8 4.5-5 4.5z",
     // ?booty opens the page on this figure.
     query: "booty",
     frame: { width: 0.402, height: 0.304, fade: 0.19, centre: -0.003 },
+    axis: 0.05,
     // The joint names of model/booboink/booty.py. These springs are slower, linked to each other and driven less.
     rig: {
       bones: ["hip_L", "hip_R"], tips: ["follow_L", "follow_R"],

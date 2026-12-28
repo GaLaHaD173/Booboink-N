@@ -2,8 +2,9 @@
 
 An experiment in jiggle physics for the browser. Shake or tilt your phone,
 drag with the mouse, or use two fingers to move the two sides independently.
-The fictional adult model wears a bikini. **Turn around** switches between
-the front and the rear view, and `?booty` in the address opens on the rear.
+The fictional adult model wears a bikini. The red button names the other view,
+**Booty** or **Boobies**, and switches to it. `?booty` in the address opens on
+the rear.
 
 [Try Booboink](https://boobo.ink) | [Follow on X](https://x.com/slimecodex)
 
@@ -48,6 +49,8 @@ the phone and the center tie. Set `OUTFIT` to `OUTFITS.plain` in
 - [Input](site/js/input.js) turns motion events and drags into forces.
 - [Physics](site/js/physics.js) drives the rig with damped springs. The two
   sides have slightly different frequencies so they drift out of sync.
+- [Shimmy](site/js/shimmy.js) turns the body slowly about its upright axis and
+  shakes it now and then. The springs pass that on to the two sides.
 - [Studio](site/js/look.js) shades the skin and fabric. [Looks](site/js/modes.js)
   switches shaders on the same rig.
 - [Bell physics](site/js/christmas.js) detects clapper strikes. [Sound](site/js/sound.js)

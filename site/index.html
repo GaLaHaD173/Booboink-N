@@ -41,7 +41,8 @@
   #views { position: fixed; top: 3.125rem; left: 0.75rem; display: flex; gap: 0.5rem; }
   #views :disabled { visibility: hidden; }
   button.chip { cursor: pointer; }
-  #turn { color: #fff1ef; background: #a3213bdd; }
+  #turn { display: flex; align-items: center; gap: 0.375rem; color: #fff1ef; background: #a3213bdd; }
+  #turn svg { width: 1rem; height: 1rem; }
   #turn:hover { background: #b72843; }
   /* The update label: a paper tag with a point and a hole at its left end, hung under the look button. It
      swings a little about the hole. */
@@ -169,7 +170,10 @@
 <div id="name" class="chip">Boobies Boink Simulator</div>
 <div id="views">
 <button id="look" class="chip" disabled><span data-word="studio" aria-live="polite">Studio</span></button>
-<button id="turn" data-word="turn" class="chip" disabled>Turn around</button>
+<button id="turn" class="chip" disabled>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+       stroke-linejoin="round" aria-hidden="true"><path/></svg><span></span>
+</button>
 </div>
 <div id="update" data-word="update" hidden>Christmas Update!</div>
 <button id="boinks" class="tag" hidden><b></b>boinks</button>

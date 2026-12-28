@@ -23,6 +23,8 @@ const link = new THREE.Vector3();
 
 // Input writes drive, the acceleration on both masses, and calls nudge for a drag.
 export const drive = new THREE.Vector3();
+// The body's own turning, set by shimmy.js: radians per second squared about the upright axis at depth z, in metres.
+export const twist = { z: 0, rate: 0 };
 export const springs = [];
 
 const force = new THREE.Vector3(), apart = new THREE.Vector3(), offset = new THREE.Vector3();
@@ -96,7 +98,11 @@ function step(dt) {
     heard(speed > BOINK_HARD, speed);
   }
   springs.forEach((s, i) => {
-    force.copy(drive).multiplyScalar(rig.driveGain);
+    // A body that turns leaves its masses behind: each feels the opposite of what its own place does.
+    force.copy(drive);
+    force.x -= twist.rate * (s.centre.z - twist.z);
+    force.z += twist.rate * s.centre.x;
+    force.multiplyScalar(rig.driveGain);
     force.z *= DEPTH_GAIN;
     lag.copy(force);
     const fraction = s.x.length() / rig.travel;

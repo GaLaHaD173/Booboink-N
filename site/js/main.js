@@ -8,6 +8,7 @@ import { dragging, resetGrip } from "./input.js";
 import { materialFor } from "./look.js";
 import { advance, attach, onBoink, onJiggle } from "./physics.js";
 import { cheer } from "./race.js";
+import { arrive, shimmy } from "./shimmy.js";
 import { OFF, camera, easeZoom, frameModel, renderer, scene } from "./stage.js";
 import { dress, ornaments, swingBell } from "./christmas.js";
 import { fall, shakeSnow, startSnow } from "./snow.js";
@@ -17,6 +18,7 @@ import { playBoink, ringBell } from "./sound.js";
 const MAX_FRAME_S = 0.05, HAPTIC_MS = 12, LOADED_SHARE = 0.95;
 const ORDER = Object.values(FIGURES);
 const turn = document.getElementById("turn"), models = new Map();
+const after = (one) => ORDER[(ORDER.indexOf(one) + 1) % ORDER.length];
 let modes, active, figure;
 
 async function load(next) {
@@ -54,8 +56,10 @@ async function show(next) {
       if (!ornaments.parent) scene.add(ornaments);
     }
     modes?.enableLooks(active, figure);
-    document.getElementById("name").textContent = figure.title;
-    document.title = `Booboink: ${figure.title}`;
+    document.getElementById("name").textContent = `${figure.name} Boink Simulator`;
+    document.title = `Booboink: ${figure.name} Boink Simulator`;
+    turn.querySelector("path").setAttribute("d", after(figure).icon);
+    turn.lastElementChild.textContent = after(figure).name;
     showLoading(1);
   } catch (error) {
     console.error(error);
@@ -66,7 +70,7 @@ async function show(next) {
 
 turn.addEventListener("click", () => {
   addButton("turn");
-  show(ORDER[(ORDER.indexOf(figure) + 1) % ORDER.length]);
+  show(after(figure)).then(arrive);
 });
 // A figure's query word in the address opens on it. Any other model loads only when someone turns to it.
 const params = new URLSearchParams(location.search);
@@ -94,6 +98,7 @@ let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const elapsed = Math.max(0, (now - last) / 1000), dt = Math.min(elapsed, MAX_FRAME_S);
   last = now;
+  shimmy(now / 1000, active, figure);
   advance(dt);
   advanceCloth(dt);
   easeZoom(dt);

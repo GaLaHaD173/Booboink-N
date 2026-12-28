@@ -1,10 +1,9 @@
-// The few words a visitor needs to play, in the browser's language. The title, the counters and the privacy card stay
-// English.
+// The few words a visitor needs to play, in the browser's language. The title, the names of the two views, the
+// counters and the privacy card stay English.
 // ?lang=ja shows the page in one language, to check it.
 const RIGHT_TO_LEFT = ["ar"];
 const ENGLISH = {
   hint: "Shake the phone, or drag",
-  turn: "Turn around",
   follow: "Follow me on X",
   update: "Christmas Update!",
   full: "Full screen",
@@ -22,7 +21,6 @@ const ENGLISH = {
 const TRANSLATIONS = {
   ja: {
     hint: "スマホを振るか、ドラッグしてね",
-    turn: "回れ右",
     follow: "Xでフォロー",
     update: "クリスマス版！",
     full: "全画面",
@@ -39,7 +37,6 @@ const TRANSLATIONS = {
   },
   ko: {
     hint: "폰을 흔들거나 드래그하세요",
-    turn: "뒤로 돌아",
     follow: "X에서 팔로우",
     update: "크리스마스 업데이트!",
     full: "전체 화면",
@@ -56,7 +53,6 @@ const TRANSLATIONS = {
   },
   "zh-Hant": {
     hint: "搖晃手機，或拖曳畫面",
-    turn: "向後轉",
     follow: "在 X 追蹤我",
     update: "聖誕更新！",
     full: "全螢幕",
@@ -73,7 +69,6 @@ const TRANSLATIONS = {
   },
   "zh-Hans": {
     hint: "摇晃手机，或拖动画面",
-    turn: "向后转",
     follow: "在 X 关注我",
     update: "圣诞更新！",
     full: "全屏",
@@ -90,7 +85,6 @@ const TRANSLATIONS = {
   },
   es: {
     hint: "Agita el teléfono o arrastra",
-    turn: "Date la vuelta",
     follow: "Sígueme en X",
     update: "¡Edición navideña!",
     full: "Maximizar",
@@ -107,7 +101,6 @@ const TRANSLATIONS = {
   },
   fr: {
     hint: "Secoue le téléphone ou fais glisser",
-    turn: "Retourne-toi",
     follow: "Suis-moi sur X",
     update: "Édition de Noël !",
     full: "Plein écran",
@@ -124,7 +117,6 @@ const TRANSLATIONS = {
   },
   de: {
     hint: "Schüttle das Handy oder zieh daran",
-    turn: "Dreh dich um",
     follow: "Folg mir auf X",
     update: "Weihnachts-Update!",
     full: "Vollbild",
@@ -141,7 +133,6 @@ const TRANSLATIONS = {
   },
   id: {
     hint: "Goyangkan ponsel atau seret",
-    turn: "Berbalik",
     follow: "Ikuti aku di X",
     update: "Edisi Natal!",
     full: "Layar penuh",
@@ -158,7 +149,6 @@ const TRANSLATIONS = {
   },
   ar: {
     hint: "هز الهاتف أو اسحب",
-    turn: "استدارة",
     follow: "تابعني على X",
     update: "تحديث الكريسماس!",
     full: "ملء الشاشة",
