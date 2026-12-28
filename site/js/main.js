@@ -1,7 +1,7 @@
 // Entry: loads a figure, dresses it, turns from one figure to the next, and runs the frame loop.
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { advanceCloth, fitCloth } from "./cloth.js";
-import { addBoink, addButton, addJiggle } from "./counter.js";
+import { addBoink, addButton, addJiggle } from "./totals.js";
 import { FIGURES, OUTFIT } from "./figures.js";
 import { countFrame, loadFailed, showLoading } from "./hud.js";
 import { dragging, resetGrip } from "./input.js";

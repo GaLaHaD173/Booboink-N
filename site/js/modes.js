@@ -1,7 +1,7 @@
 // The look button: Studio and the eight other looks, which swap every mesh to one shared shader.
 import * as THREE from "three";
 import { ornaments, swingBell } from "./christmas.js";
-import { addButton } from "./counter.js";
+import { addButton } from "./totals.js";
 import { studioMap } from "./finishes.js";
 import { enableHeat, heat, heatScale, updateHeat } from "./heat.js";
 import { film, warmth } from "./imaging.js";

@@ -1,5 +1,5 @@
 // The sound button and the two effects, a boink and a bell strike, both made in the browser with Web Audio.
-import { addButton } from "./counter.js";
+import { addButton } from "./totals.js";
 
 const TAU = 2 * Math.PI, BOINK_GAP = 0.10, BELL_GAP = 0.36;
 const BOINK_HZ = 259, BELL_HZ = 1850, FULL_HIT = 1.1, FULL_SWING = 15;

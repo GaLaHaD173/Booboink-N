@@ -1,5 +1,5 @@
 // The country race, new each UTC day: a row of flags under the figure, the leader on the right. A tap shows one.
-import { addButton, pendingJiggles } from "./counter.js";
+import { addButton, pendingJiggles } from "./totals.js";
 import { language } from "./words.js";
 
 const RACE = "api/counts/race", RACE_EVERY_MS = 10000, GLIDE_MS = 8000, TICK_MS = 100;
@@ -200,7 +200,7 @@ async function read() {
   if (absent || document.visibilityState !== "visible") return;
   try {
     const reply = await fetch(RACE);
-    // 404: no counter service here, as in counter.js.
+    // 404: no counter service here, as in totals.js.
     absent = reply.status === 404;
     if (!reply.ok) return;
     race = await reply.json();
