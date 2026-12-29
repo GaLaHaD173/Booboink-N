@@ -5,7 +5,6 @@ import { addBoink, addButton, addJiggle } from "./totals.js";
 import { FIGURES, OUTFIT } from "./figures.js";
 import { countFrame, loadFailed, showLoading } from "./hud.js";
 import { dragging, resetGrip } from "./input.js";
-import { attachRearCavity, detachRearCavity } from "./rear-cavity.js";
 import { materialFor } from "./look.js";
 import { advance, attach, onBoink, onJiggle } from "./physics.js";
 import { cheer } from "./race.js";
@@ -41,7 +40,6 @@ async function show(next) {
   try {
     const model = await load(next);
     if (active) {
-      detachRearCavity();
       modes?.restoreStudio();
       scene.remove(active);
     }
@@ -51,7 +49,6 @@ async function show(next) {
     frameModel(figure.frame);
     resetGrip(figure.grip);
     attach(active, figure.rig);
-    if (figure === FIGURES.rear) attachRearCavity(active, renderer.domElement, camera);
     fitCloth(active, figure);
     // Snow is an independent scene effect; it must not require a clothing/festive outfit.
     if (OUTFIT.festive && figure.bell) dress(active, figure);
