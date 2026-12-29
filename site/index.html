@@ -40,6 +40,7 @@
   #name { position: fixed; top: 0.75rem; left: 0.75rem; pointer-events: none; }
   #views { position: fixed; top: 3.125rem; left: 0.75rem; display: flex; gap: 0.5rem; }
   #views :disabled { visibility: hidden; }
+  #weather { position: fixed; top: 3.125rem; right: 0.75rem; }
   button.chip { cursor: pointer; }
   #turn { display: flex; align-items: center; gap: 0.375rem; color: #fff1ef; background: #a3213bdd; }
   #turn svg { width: 1rem; height: 1rem; }
@@ -184,6 +185,7 @@
 <div id="finish"><span></span><span></span></div>
 <div id="bubble" hidden><span></span><b></b><span></span></div>
 </div>
+<button id="weather" class="chip" aria-label="Weather: Snow">Snow</button>
 <div id="corner">
 <button id="full" data-word="full" class="chip">Full screen</button>
 <button id="rotate" data-word="rotate" class="chip">Rotate</button>
