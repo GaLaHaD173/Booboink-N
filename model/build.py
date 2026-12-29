@@ -164,12 +164,34 @@ def assemble_bust(step):
     nipple_object(-1, armature)
 
 
+def booty_skin_colour(verts, shade):
+    """Bake restrained cavity-style definition into the rear skin vertex colours."""
+    x = np.abs(verts[:, 0]) * 1000.0
+    z = verts[:, 2] * 1000.0
+    depth = -verts[:, 1] * 1000.0
+
+    def bell(value):
+        return np.exp(-(value * value))
+
+    # A soft central recess, fading naturally into the upper back and lower cleft.
+    cleft = 0.075 * bell(x / 5.5) * shared.smoothstep(68.0, 34.0, z)
+    cleft *= shared.smoothstep(-48.0, -22.0, z)
+    # Gentle contact shadow beneath each cheek; avoid a hard drawn-on crease.
+    fold = 0.065 * bell((z + 103.0) / 11.0) * shared.smoothstep(24.0, 42.0, x)
+    fold *= shared.smoothstep(150.0, 118.0, depth)
+    # Low-amplitude broad shading reinforces roundness without black outlines.
+    underside = 0.035 * bell((z + 132.0) / 30.0) * shared.smoothstep(18.0, 48.0, x)
+    cavity = np.clip(cleft + fold + underside, 0.0, 0.16)
+    base = np.repeat(shade[:, None], 3, axis=1)
+    return np.clip(base * (1.0 - cavity[:, None]), 0.0, 1.0)
+
+
 def assemble_booty():
     """Skin-only rear figure, retaining the original surface and jiggle rig."""
     armature = booty.skeleton()
     skin_verts, skin_faces, shade, shares = booty.skin([])
     skin = mesh_object("body", skin_verts * booty.MM, skin_faces, look.skin())
-    set_color(skin.data, "occlusion", np.repeat(shade[:, None], 3, axis=1))
+    set_color(skin.data, "occlusion", booty_skin_colour(skin_verts, shade))
     shared.bind(skin, armature, booty.JOINTS, shares)
 
 
