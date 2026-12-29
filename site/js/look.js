@@ -50,8 +50,9 @@ uniform sampler2D uNoise;
 vec4 lattice(vec3 p) {
   float layer = floor(p.z);
   vec2 here = (p.xy + layer * vec2(${NOISE_SHIFT})) / ${NOISE_SIZE}.0, next = vec2(${NOISE_SHIFT}) / ${NOISE_SIZE}.0;
-  vec2 dx = dFdx(p.xy) / ${NOISE_SIZE}.0, dy = dFdy(p.xy) / ${NOISE_SIZE}.0;
-  return mix(textureGrad(uNoise, here, dx, dy), textureGrad(uNoise, here + next, dx, dy), p.z - layer);
+  // Use ordinary filtered lookups instead of textureGrad: the latter is not available in
+  // the GLSL ES 1.00 shader path used by some Android WebGL implementations.
+  return mix(texture2D(uNoise, here), texture2D(uNoise, here + next), p.z - layer);
 }
 float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float spots(vec3 p, float keep, float radius) {
