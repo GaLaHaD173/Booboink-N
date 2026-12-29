@@ -205,7 +205,9 @@ export function materialFor(mesh) {
     // caused the complete skin surface to disappear on some mobile WebGL drivers.
     // The exported mesh already contains its shape, smooth normals and baked occlusion.
     // Do not attach the procedural detail shader until it can be validated independently.
-    return base(LOOK.skin, { vertexColors: false });
+    // Anatomical colour variation is baked into the exported vertex colours so mobile
+    // browsers can display it with the built-in material, without custom shader hooks.
+    return base(LOOK.skin, { vertexColors: mesh.geometry.attributes.color !== undefined });
   }
   const velvet = OUTFIT.cloth === "velvet";
   const cloth = velvet ? CUP_COLOR + VELVET + (mesh.name === FLAT_PANEL ? "" : CUP_RISE) : CUP_COLOR;
