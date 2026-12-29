@@ -360,7 +360,9 @@ def skin(contacts):
     p, shade = surface(theta, z, False)
     p[..., 0] = np.copysign(p[..., 0], t)
     shares = weights(p.reshape(-1, 3))
-    shade = shade.ravel() * bikini.contact_shade(p.reshape(-1, 3) * MM, [path * MM for path in contacts])
+    shade = shade.ravel()
+    if contacts:
+        shade *= bikini.contact_shade(p.reshape(-1, 3) * MM, [path * MM for path in contacts])
     # The two halves share their midline above the legs and part below it.
     grid = np.arange(v.size).reshape(v.shape)
     joined = z[:, cols] >= LEG_START
