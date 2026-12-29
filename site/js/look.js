@@ -201,8 +201,11 @@ export function materialFor(mesh) {
   const { fabric, cup, lift } = surface(mesh);
   const attributes = mesh.geometry.attributes, plain = OFF.has("shader");
   if (!fabric) {
-    const skin = base(LOOK.skin, { vertexColors: Boolean(attributes.color) && !plain });
-    return finished(skin, plain ? null : { color: SKIN_COLOR, roughness: SKIN_ROUGHNESS, normal: SKIN_PORES });
+    // Keep skin on Three.js' built-in material path. The custom onBeforeCompile path has
+    // caused the complete skin surface to disappear on some mobile WebGL drivers.
+    // The exported mesh already contains its shape, smooth normals and baked occlusion.
+    // Do not attach the procedural detail shader until it can be validated independently.
+    return base(LOOK.skin, { vertexColors: false });
   }
   const velvet = OUTFIT.cloth === "velvet";
   const cloth = velvet ? CUP_COLOR + VELVET + (mesh.name === FLAT_PANEL ? "" : CUP_RISE) : CUP_COLOR;
