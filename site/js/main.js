@@ -13,6 +13,7 @@ import { OFF, camera, easeZoom, frameModel, renderer, scene } from "./stage.js";
 import { dress, ornaments, swingBell } from "./christmas.js";
 import { fall, shakeSnow, startSnow } from "./snow.js";
 import { playBoink, ringBell } from "./sound.js";
+import { setWeather, updateWeather } from "./weather.js";
 
 // The loading bar fills to LOADED_SHARE while the file arrives and completes when the figure is on show.
 const MAX_FRAME_S = 0.05, HAPTIC_MS = 12, LOADED_SHARE = 0.95;
@@ -20,6 +21,8 @@ const ORDER = Object.values(FIGURES);
 const turn = document.getElementById("turn"), models = new Map();
 const after = (one) => ORDER[(ORDER.indexOf(one) + 1) % ORDER.length];
 let modes, active, figure;
+const weatherButton = document.getElementById("weather");
+let weatherState = 1; // snow
 
 async function load(next) {
   if (models.has(next)) return models.get(next);
@@ -52,7 +55,8 @@ async function show(next) {
     fitCloth(active, figure);
     // Snow is an independent scene effect; it must not require a clothing/festive outfit.
     if (OUTFIT.festive && figure.bell) dress(active, figure);
-    if (!OFF.has("snow")) startSnow(active, ornaments, figure.snow);
+    startSnow(active, ornaments, figure.snow);
+    setWeather(weatherState, ornaments, scene, active);
     if (!ornaments.parent) scene.add(ornaments);
     modes?.enableLooks(active, figure);
     document.getElementById("name").textContent = `${figure.name} Boink Simulator`;
@@ -66,6 +70,13 @@ async function show(next) {
   }
   turn.disabled = !active;
 }
+
+weatherButton.addEventListener("click", () => {
+  weatherState = (weatherState + 1) % 3;
+  setWeather(weatherState, ornaments, scene, active);
+  weatherButton.textContent = ["Clear", "Snow", "Rain"][weatherState];
+  weatherButton.setAttribute("aria-label", "Weather: " + weatherButton.textContent);
+});
 
 turn.addEventListener("click", () => {
   addButton("turn");
@@ -109,6 +120,7 @@ renderer.setAnimationLoop((now) => {
     fall(dt);
   }
   modes?.updateLook(elapsed);
+  updateWeather(dt, active, ornaments);
   renderer.render(scene, camera);
   countFrame();
 });
