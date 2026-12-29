@@ -1,4 +1,5 @@
 // Entry: loads a figure, dresses it, turns from one figure to the next, and runs the frame loop.
+import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { advanceCloth, fitCloth } from "./cloth.js";
 import { addBoink, addButton, addJiggle } from "./totals.js";
@@ -6,7 +7,7 @@ import { FIGURES, OUTFIT } from "./figures.js";
 import { countFrame, loadFailed, showLoading } from "./hud.js";
 import { dragging, resetGrip } from "./input.js";
 import { materialFor } from "./look.js";
-import { advance, attach, onBoink, onJiggle } from "./physics.js";
+import { advance, attach, onBoink, onJiggle, springs } from "./physics.js";
 import { cheer } from "./race.js";
 import { arrive, shimmy } from "./shimmy.js";
 import { OFF, camera, easeZoom, frameModel, renderer, scene } from "./stage.js";
@@ -92,6 +93,16 @@ import("./modes.js").then((module) => {
 
 onBoink((hard, speed) => {
   modes?.flash(hard);
+  const impact = document.getElementById("impact");
+  if (springs.length) {
+    const a = springs[0].bone.getWorldPosition(new THREE.Vector3()).project(camera);
+    const b = springs[1].bone.getWorldPosition(new THREE.Vector3()).project(camera);
+    impact.style.left = `${(a.x + b.x + 2) * 25}%`;
+    impact.style.top = `${(2 - a.y - b.y) * 25}%`;
+    impact.classList.remove("active");
+    void impact.offsetWidth;
+    impact.classList.add("active");
+  }
   addBoink(hard, dragging());
   playBoink(speed);
   // Android only, and only after a tap: before one the browser blocks the call and warns in the console.
