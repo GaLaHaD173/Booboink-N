@@ -50,11 +50,10 @@ async function show(next) {
     resetGrip(figure.grip);
     attach(active, figure.rig);
     fitCloth(active, figure);
-    if (OUTFIT.festive) {
-      dress(active, figure);
-      if (!OFF.has("snow")) startSnow(active, ornaments, figure.snow);
-      if (!ornaments.parent) scene.add(ornaments);
-    }
+    // Snow is an independent scene effect; it must not require a clothing/festive outfit.
+    if (OUTFIT.festive && figure.bell) dress(active, figure);
+    if (!OFF.has("snow")) startSnow(active, ornaments, figure.snow);
+    if (!ornaments.parent) scene.add(ornaments);
     modes?.enableLooks(active, figure);
     document.getElementById("name").textContent = `${figure.name} Boink Simulator`;
     document.title = `Booboink: ${figure.name} Boink Simulator`;
