@@ -112,13 +112,29 @@ float grain = 0.55 * lattice(vRest.yzx * 280.0 + 11.0).r + 0.45 * lattice(vRest.
 float freckles = 0.34 * spots(vRest * 135.0, 0.68, 0.21) + 0.63 * spots(vRest * 54.0, 0.84, 0.12);
 diffuseColor.rgb *= mix(vec3(1.05, 0.88, 0.85), vec3(0.96, 1.08, 1.09), tone) * (0.93 + 0.14 * grain);
 diffuseColor.rgb *= 1.0 - vec3(0.58, 0.75, 0.82) * freckles;
+// Subtle, integrated areola and nipple coloration on the front-facing breast surface.
+float frontFace = 1.0 - smoothstep(-0.135, -0.085, vRest.y);
+float leftRadius = length(vec2(vRest.x - 0.082, vRest.z + 0.017));
+float rightRadius = length(vec2(vRest.x + 0.082, vRest.z + 0.017));
+float areola = max(1.0 - smoothstep(0.010, 0.014, leftRadius),
+                   1.0 - smoothstep(0.010, 0.014, rightRadius)) * frontFace;
+float nipple = max(1.0 - smoothstep(0.0025, 0.0045, leftRadius),
+                   1.0 - smoothstep(0.0025, 0.0045, rightRadius)) * frontFace;
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.53, 0.49), areola * 0.42);
+diffuseColor.rgb *= mix(vec3(1.0), vec3(1.06, 0.73, 0.69), nipple * 0.32);
 #ifdef USE_COLOR
   diffuseColor.rgb *= pow(vec3(vColor.r), vec3(0.82, 1.13, 1.25)) / max(vColor.r, 0.001);
 #endif`;
 const SKIN_ROUGHNESS = "roughnessFactor += 0.15 * (grain - 0.5) + 0.06 * (tone - 0.5);";
 const SKIN_PORES = `
 vec3 pores = lattice(vRest * 1850.0).rgb - 0.5;
-normal = normalize(normal + 0.085 * pores);`;
+normal = normalize(normal + 0.085 * pores);
+float leftRadius = length(vec2(vRest.x - 0.082, vRest.z + 0.017));
+float rightRadius = length(vec2(vRest.x + 0.082, vRest.z + 0.017));
+float frontFace = 1.0 - smoothstep(-0.135, -0.085, vRest.y);
+float areolaHeight = max(exp(-pow(leftRadius / 0.010, 2.0)), exp(-pow(rightRadius / 0.010, 2.0))) * frontFace * 0.00035;
+float nippleHeight = max(exp(-pow(leftRadius / 0.0032, 2.0)), exp(-pow(rightRadius / 0.0032, 2.0))) * frontFace * 0.00055;
+normal = bumped(normal, areolaHeight + nippleHeight, 0.0008);`;
 // Approximate light scattering in skin by softening the transition into shade more for red than blue.
 const SKIN_LIGHT = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
   "reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );",
