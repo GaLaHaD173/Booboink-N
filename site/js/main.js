@@ -51,7 +51,7 @@ async function show(next) {
     frameModel(figure.frame);
     resetGrip(figure.grip);
     attach(active, figure.rig);
-    if (figure === FIGURES.rear) attachRearCavity(active, renderer.domElement);
+    if (figure === FIGURES.rear) attachRearCavity(active, renderer.domElement, camera);
     fitCloth(active, figure);
     // Snow is an independent scene effect; it must not require a clothing/festive outfit.
     if (OUTFIT.festive && figure.bell) dress(active, figure);
