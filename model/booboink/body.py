@@ -5,7 +5,7 @@ import numpy as np
 
 from .shared import quads, smoothstep
 
-SKIN_STEP = 0.004
+SKIN_STEP = 0.0015
 # Nominal lengths across half the chest and along the torso, in metres.
 GRID_SPAN = (0.24, 0.36)
 BEND_RADIUS = 0.014
