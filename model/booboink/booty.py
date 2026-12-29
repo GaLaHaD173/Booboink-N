@@ -23,7 +23,7 @@ BACK = np.array([
 ], dtype=float)
 GLUTE = np.array([
     [-240, 0], [-145, 0], [-126, 0], [-113, -1], [-106, 5], [-98, 23],
-    [-85, 44], [-69, 58], [-47, 66], [-22, 68], [4, 62], [26, 52],
+    [-85, 46], [-69, 61], [-47, 69], [-22, 71], [4, 65], [26, 54],
     [52, 35], [80, 17], [110, 5], [145, 0], [240, 0],
 ], dtype=float)
 LOWER_CHEEK = 6
@@ -56,7 +56,7 @@ CREASE_DROP, CREASE_WIDTH, UNDER_START = 12, 10, (-4, 6)
 THIGH_SHADE, CLEFT_SHADE, GROIN_SHADE = (0.30, -118, 38, 36), (0.83, (53, -32), 13), (0.89, (-80, -104), 7)
 ENDS = -228, 228
 HIP_ANGLE = np.pi + 0.32
-SKIN_GRID, CLOTH_GRID = (84, 144), (82, 52)
+SKIN_GRID, CLOTH_GRID = (104, 176), (82, 52)
 # the page finds the bones by these names
 JOINTS = ("root", "hip_L", "hip_R", "follow_L", "follow_R")
 AXIS_X, AXIS_DEPTH = 0.079, 0.089
