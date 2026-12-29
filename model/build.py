@@ -100,56 +100,24 @@ def string_object(name, paths, radii, material):
 
 
 def assemble_bust(step):
-    """Body, cups and strings in the scene, bound to the rig."""
-    cloth = look.fabric()
-    left, left_corners, left_rim = cup_object("cup_left", 1, cloth)
-    right, right_corners, right_rim = cup_object("cup_right", -1, cloth)
-    ties, bands = bikini.strings(left_corners, right_corners)
+    """Skin-only bust, retaining the original surface, armature and jiggle weights."""
     t0 = time.time()
     verts, faces = body.mesh(step)
     normals = body.grad(verts, "skin")
-    shade = skin_shade(verts, normals, ties + bands + [left_rim, right_rim])
+    shade = body.occlusion(verts, normals)
     print(f"body {len(verts)} verts {len(faces)} quads {time.time() - t0:.1f} s")
     skin = mesh_object("body", verts, faces, look.skin(), normals)
-    tie_cords = string_object("ties", ties, bikini.string_radii(ties, bikini.CENTRE_TIE), cloth)
-    band_cords = string_object("bands", bands, bikini.string_radii(bands), cloth)
     set_color(skin.data, "occlusion", np.repeat(shade[:, None], 3, axis=1))
-
-    armature = rig.armature()
-    for ob in (skin, left, right):
-        rig.bind(ob, armature)
-    rig.bind(tie_cords, armature, ties, free=bikini.CENTRE_TIE)
-    rig.bind(band_cords, armature, bands)
+    rig.bind(skin, rig.armature())
 
 
 def assemble_booty():
-    """Skin, bottoms and cords of the rear figure in the scene, bound to its own rig."""
+    """Skin-only rear figure, retaining the original surface and jiggle rig."""
     armature = booty.skeleton()
-    cloth = look.fabric()
-    paths, radii, tails = booty.ties()
-    verts, faces, weave, trim, chart, under, hems = booty.bottoms()
-    contacts = hems + [path for i, path in enumerate(paths) if i not in tails]
-    skin_verts, skin_faces, shade, shares = booty.skin(contacts)
+    skin_verts, skin_faces, shade, shares = booty.skin([])
     skin = mesh_object("body", skin_verts * booty.MM, skin_faces, look.skin())
     set_color(skin.data, "occlusion", np.repeat(shade[:, None], 3, axis=1))
     shared.bind(skin, armature, booty.JOINTS, shares)
-
-    panel = mesh_object("bottoms", verts * booty.MM, faces, cloth)
-    set_color(panel.data, "trim", trim)
-    set_uv(panel.data, WEAVE, weave)
-    set_uv(panel.data, CHART, chart)
-    solid = panel.modifiers.new("hem", "SOLIDIFY")
-    solid.thickness, solid.offset, solid.use_rim_only = booty.PANEL_THICKNESS, -1.0, True
-    shared.bind(panel, armature, booty.JOINTS, under)
-
-    cords = string_object("bands", [path * booty.MM for path in paths], radii, cloth)
-    centres, chart = booty.rings(paths, tails)
-    around = np.array([v.co for v in cords.data.vertices]).reshape(len(centres), -1, 3)
-    if not np.allclose(around.mean(axis=1), centres * booty.MM, atol=1e-6):
-        raise ValueError("Blender changed the order of the cord rings")
-    ring = np.repeat(np.arange(len(centres)), around.shape[1])
-    set_uv(cords.data, CHART, chart[ring])
-    shared.bind(cords, armature, booty.JOINTS, booty.weights(centres)[ring])
 
 
 def export(path):
