@@ -58,4 +58,4 @@ const OUTFITS = {
   plain: { cloth: "fabric", key: 0xfff2ea, rim: 0xffded7, festive: false },
   christmas: { cloth: "velvet", key: 0xffead8, rim: 0xffd5ae, festive: true },
 };
-export const OUTFIT = OUTFITS.plain;
+export const OUTFIT = OUTFITS.christmas;
