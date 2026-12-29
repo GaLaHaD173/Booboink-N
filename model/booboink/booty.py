@@ -187,7 +187,7 @@ def surface(theta, z, cloth):
     outer_curve = side * np.sqrt(np.maximum(0, 1 - outer**2))
     inner_curve = np.sqrt(np.maximum(0, 1 - np.maximum(0, 1 - inner)**2))
     inner_curve += (smooth(0, 1, inner) - inner_curve) * smooth(*CLEFT_FADE, z)
-    depth = flank + (base + rise - flank) * outer_curve - medial * (1 - inner_curve)
+    depth = flank + (base + rise - flank) * outer_curve - 1.18 * medial * (1 - inner_curve)
     for amount, at_x, half_x, at_z, half_z in DIMPLES:
         depth += amount * bell((x - at_x) / half_x) * bell((z - at_z) / half_z)
     leg = smooth(*LEG_FADE, z)
