@@ -53,7 +53,10 @@ jobs:
           git push
       - name: Package complete project after model regeneration
         run: |
-          zip -qr Booboink-N-skin-only.zip . -x ".git/*" "out/*" ".github/*"
+          # The Blender setup action leaves its ~400 MB installer archive in the workspace.
+          # It is a build dependency, not part of the website/project.
+          rm -f blender-download.tar.xz
+          zip -qr Booboink-N-skin-only.zip . -x ".git/*" "out/*" ".github/*" "blender-download.tar.xz" "Booboink-N-skin-only.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Booboink-N-skin-only
