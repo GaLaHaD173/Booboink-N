@@ -138,7 +138,7 @@ def nipple_object(side, armature):
     radius = 0.0046
     depth = 0.0026
     for vertex in nipple.data.vertices:
-        local = Vector((vertex.co.x * radius, vertex.co.y * depth, vertex.co.z * radius))
+        local = Vector((vertex.co.x * radius, vertex.co.y * radius, vertex.co.z * depth))
         vertex.co = rotation @ local + Vector(apex.tolist()) + Vector(normal.tolist()) * 0.0004
     nipple.data.materials.append(look.skin())
     nipple.data.shade_smooth()
