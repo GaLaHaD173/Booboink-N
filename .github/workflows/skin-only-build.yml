@@ -34,7 +34,7 @@ jobs:
           s = p.read_text()
           for name in ("booboink", "booty"):
               digest = hashlib.sha256(pathlib.Path(f"site/{name}.glb").read_bytes()).hexdigest()[:8]
-              s = re.sub(rf'file: "({name}\\.glb)\\?v=[0-9a-f]+"', rf'file: "\\1?v={digest}"', s)
+              s = re.sub(rf'file: "({name}\.glb)\?v=[0-9a-f]+"', rf'file: "\1?v={digest}"', s)
           p.write_text(s)
           PY
       - name: Commit regenerated models and version references
