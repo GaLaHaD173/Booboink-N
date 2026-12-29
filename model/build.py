@@ -65,6 +65,23 @@ def skin_shade(verts, normals, contacts):
     return body.occlusion(verts, normals) * bikini.contact_shade(verts, contacts)
 
 
+def bust_skin_colour(verts, normals, shade):
+    """Bake subtle anatomical colour into the front skin vertex colours (no runtime shader required)."""
+    colour = np.repeat(shade[:, None], 3, axis=1)
+    front_facing = normals[:, 1] < -0.45
+    for side in (1, -1):
+        centre = body.breast_centre(side)
+        forward, outward, up = body.breast_axes(side)
+        apex = centre + forward * body.BREAST_RY
+        delta = verts - apex
+        radial = np.hypot(delta @ outward, delta @ up)
+        areola = (1.0 - shared.smoothstep(0.0085, 0.0135, radial)) * front_facing
+        centre_detail = (1.0 - shared.smoothstep(0.0025, 0.0048, radial)) * front_facing
+        colour *= (1.0 - areola[:, None]) + areola[:, None] * np.array([0.84, 0.60, 0.57])
+        colour *= (1.0 - centre_detail[:, None]) + centre_detail[:, None] * np.array([0.88, 0.67, 0.64])
+    return np.clip(colour, 0.0, 1.0)
+
+
 def cup_object(name, side, material):
     """One cup with its fabric coordinates and trim distances, and its corner points."""
     verts, quads, corners, weave, trim, rim = bikini.cup(side)
@@ -105,9 +122,10 @@ def assemble_bust(step):
     verts, faces = body.mesh(step)
     normals = body.grad(verts, "skin")
     shade = body.occlusion(verts, normals)
+    colour = bust_skin_colour(verts, normals, shade)
     print(f"body {len(verts)} verts {len(faces)} quads {time.time() - t0:.1f} s")
     skin = mesh_object("body", verts, faces, look.skin(), normals)
-    set_color(skin.data, "occlusion", np.repeat(shade[:, None], 3, axis=1))
+    set_color(skin.data, "skin_detail", colour)
     rig.bind(skin, rig.armature())
 
 
