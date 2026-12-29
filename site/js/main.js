@@ -5,7 +5,7 @@ import { advanceCloth, fitCloth } from "./cloth.js";
 import { addBoink, addButton, addJiggle } from "./totals.js";
 import { FIGURES, OUTFIT } from "./figures.js";
 import { countFrame, loadFailed, showLoading } from "./hud.js";
-import { dragging, resetGrip } from "./input.js";
+import { dragging, resetGrip, enableMotion, sensor } from "./input.js";
 import { materialFor } from "./look.js";
 import { advance, attach, onBoink, onJiggle, springs } from "./physics.js";
 import { cheer } from "./race.js";
@@ -24,6 +24,35 @@ const after = (one) => ORDER[(ORDER.indexOf(one) + 1) % ORDER.length];
 let modes, active, figure;
 const weatherButton = document.getElementById("weather");
 let weatherState = 1; // snow
+let rednessEnabled = true;
+const rednessButton = document.getElementById("redness");
+const motionButton = document.getElementById("motion");
+const impact = document.getElementById("impact");
+let impactTimer = 0;
+function showImpact(x, y) {
+  if (!rednessEnabled) return;
+  impact.style.left = `${x}px`;
+  impact.style.top = `${y}px`;
+  impact.classList.remove("active");
+  void impact.offsetWidth;
+  impact.classList.add("active");
+  clearTimeout(impactTimer);
+  impactTimer = setTimeout(() => impact.classList.remove("active"), 5100);
+}
+renderer.domElement.addEventListener("pointerdown", (e) => showImpact(e.clientX, e.clientY));
+renderer.domElement.addEventListener("pointerup", (e) => showImpact(e.clientX, e.clientY));
+rednessButton.addEventListener("click", () => {
+  rednessEnabled = !rednessEnabled;
+  rednessButton.textContent = `Redness: ${rednessEnabled ? "On" : "Off"}`;
+  rednessButton.setAttribute("aria-pressed", String(rednessEnabled));
+  if (!rednessEnabled) { impact.classList.remove("active"); clearTimeout(impactTimer); }
+});
+motionButton.addEventListener("click", async () => {
+  motionButton.textContent = "Checking…";
+  const result = await enableMotion();
+  motionButton.textContent = result;
+  if (result === "Motion enabled") motionButton.setAttribute("aria-pressed", "true");
+});
 
 async function load(next) {
   if (models.has(next)) return models.get(next);
@@ -93,16 +122,6 @@ import("./modes.js").then((module) => {
 
 onBoink((hard, speed) => {
   modes?.flash(hard);
-  const impact = document.getElementById("impact");
-  if (springs.length) {
-    const a = springs[0].bone.getWorldPosition(new THREE.Vector3()).project(camera);
-    const b = springs[1].bone.getWorldPosition(new THREE.Vector3()).project(camera);
-    impact.style.left = `${(a.x + b.x + 2) * 25}%`;
-    impact.style.top = `${(2 - a.y - b.y) * 25}%`;
-    impact.classList.remove("active");
-    void impact.offsetWidth;
-    impact.classList.add("active");
-  }
   addBoink(hard, dragging());
   playBoink(speed);
   // Android only, and only after a tap: before one the browser blocks the call and warns in the console.
