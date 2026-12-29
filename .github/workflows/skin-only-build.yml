@@ -13,6 +13,9 @@ on:
 permissions:
   contents: write
   actions: read
+concurrency:
+  group: skin-only-build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,8 +25,7 @@ jobs:
           ref: feature/skin-only-model
       - name: Install Blender and tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y blender python3-numpy zip
+          timeout 480 sudo apt-get install -y --no-install-recommends blender python3-numpy zip
           blender --version
       - name: Regenerate GLB models and update cache versions
         run: |
