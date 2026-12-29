@@ -36,15 +36,34 @@ addEventListener("devicemotion", (e) => {
   drive.z -= gravity.z * TILT_GAIN;
 });
 
-// iOS only grants the motion sensor from a tap, and only on click, not on pointerdown.
-addEventListener("click", (e) => {
-  if (e.target.closest?.("a")) return;
-  if (typeof DeviceMotionEvent !== "undefined" && DeviceMotionEvent.requestPermission) {
-    DeviceMotionEvent.requestPermission().then(
-      (answer) => { sensor.permission = answer; },
-      (err) => { sensor.permission = "error " + err.message; });
+// Request motion access only from the dedicated user control.
+export async function enableMotion() {
+  if (typeof DeviceMotionEvent === "undefined") {
+    sensor.permission = "unsupported";
+    return "Motion unavailable";
   }
-});
+  if (!isSecureContext) {
+    sensor.permission = "insecure context";
+    return "Open through the local server";
+  }
+  if (typeof DeviceMotionEvent.requestPermission === "function") {
+    try {
+      const answer = await DeviceMotionEvent.requestPermission();
+      sensor.permission = answer;
+      if (answer !== "granted") return "Motion permission denied";
+    } catch (error) {
+      sensor.permission = "error " + error.message;
+      return "Motion permission error";
+    }
+  } else {
+    sensor.permission = "waiting for sensor";
+  }
+  const before = sensor.good;
+  await new Promise(resolve => setTimeout(resolve, 1800));
+  if (sensor.good > before) return "Motion enabled";
+  sensor.permission = "no sensor events";
+  return "Allow motion in browser settings";
+}
 
 // Each finger holds the side it landed on, so two fingers move the two sides independently.
 const held = new Map();
