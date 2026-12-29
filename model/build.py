@@ -75,8 +75,9 @@ def bust_skin_colour(verts, normals, shade):
         apex = centre + forward * body.BREAST_RY
         delta = verts - apex
         radial = np.hypot(delta @ outward, delta @ up)
-        areola = (1.0 - shared.smoothstep(0.0085, 0.0135, radial)) * front_facing
-        centre_detail = (1.0 - shared.smoothstep(0.0025, 0.0048, radial)) * front_facing
+        # Slightly broader, softer areola and central detail, sampled onto the high-resolution skin grid.
+        areola = (1.0 - shared.smoothstep(0.0105, 0.0160, radial)) * front_facing
+        centre_detail = (1.0 - shared.smoothstep(0.0032, 0.0060, radial)) * front_facing
         colour *= (1.0 - areola[:, None]) + areola[:, None] * np.array([0.84, 0.60, 0.57])
         colour *= (1.0 - centre_detail[:, None]) + centre_detail[:, None] * np.array([0.88, 0.67, 0.64])
     return np.clip(colour, 0.0, 1.0)
@@ -116,6 +117,37 @@ def string_object(name, paths, radii, material):
     return ob
 
 
+def nipple_object(side, armature):
+    """A small raised skin detail, weighted to the existing breast tip bone for secondary motion."""
+    from mathutils import Vector
+
+    centre = body.breast_centre(side)
+    forward, _, _ = body.breast_axes(side)
+    apex = centre + forward * body.BREAST_RY
+    # Project the analytic apex onto the blended skin surface before placing the detail.
+    for _ in range(8):
+        point = apex.reshape(1, 3)
+        apex -= body.sdf(point, "skin")[0] * body.grad(point, "skin")[0]
+    normal = body.grad(apex.reshape(1, 3), "skin")[0]
+    rotation = Vector((0.0, 0.0, 1.0)).rotation_difference(Vector(normal.tolist()))
+
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=1.0, location=(0, 0, 0))
+    nipple = bpy.context.object
+    nipple.name = "nipple_L" if side > 0 else "nipple_R"
+    # Flatten the cap into the surface; the base is buried slightly so it blends into the skin.
+    radius = 0.0046
+    depth = 0.0026
+    for vertex in nipple.data.vertices:
+        local = Vector((vertex.co.x * radius, vertex.co.y * depth, vertex.co.z * radius))
+        vertex.co = rotation @ local + Vector(apex.tolist()) + Vector(normal.tolist()) * 0.0004
+    nipple.data.materials.append(look.skin())
+    nipple.data.shade_smooth()
+    tint = np.tile(np.array([0.84, 0.60, 0.57]), (len(nipple.data.vertices), 1))
+    set_color(nipple.data, "skin_detail", tint)
+    rig.bind(nipple, armature)
+    return nipple
+
+
 def assemble_bust(step):
     """Skin-only bust, retaining the original surface, armature and jiggle weights."""
     t0 = time.time()
@@ -126,7 +158,10 @@ def assemble_bust(step):
     print(f"body {len(verts)} verts {len(faces)} quads {time.time() - t0:.1f} s")
     skin = mesh_object("body", verts, faces, look.skin(), normals)
     set_color(skin.data, "skin_detail", colour)
-    rig.bind(skin, rig.armature())
+    armature = rig.armature()
+    rig.bind(skin, armature)
+    nipple_object(1, armature)
+    nipple_object(-1, armature)
 
 
 def assemble_booty():
