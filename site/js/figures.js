@@ -4,7 +4,7 @@
 // Cloudflare keeps a copy per address. ?v= is the start of the file's sha256: model/build.py prints it after a build.
 export const FIGURES = {
   front: {
-    file: "booboink.glb?v=b0fe1353",
+    file: "booboink.glb?v=d02143e7",
     // The name on the title and on the button that leads here, and that button's drawing as a path in a box of 24.
     name: "Boobies",
     icon: "M3 16.5a4 4 0 1 0 8 0 4 4 0 1 0-8 0M13 17a4 4 0 1 0 8 0 4 4 0 1 0-8 0"
@@ -30,7 +30,7 @@ export const FIGURES = {
     cloth: false,
   },
   rear: {
-    file: "booty.glb?v=331bdae2",
+    file: "booty.glb?v=62998fa4",
     name: "Booty",
     icon: "M12 7.5C8 5.5 4 8.5 4 13c0 4.5 3.5 8 8 8s8-3.5 8-8c0-4.5-4-7.5-8-5.5zM12 7.5c1.7 3 1.7 6.5.4 9.5"
       + "M12 7.5C12 5 13.8 3 17 3c0 2.5-1.8 4.5-5 4.5z",
