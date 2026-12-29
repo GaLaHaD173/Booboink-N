@@ -24,10 +24,9 @@ export const FIGURES = {
     // Width of the touch map in metres and of the X-ray and warmth maps in mm, and which body imaging.js draws.
     heat: 0.36, film: 320, anatomy: "chest",
     // The meshes snow settles on, and the pieces that get a fur trim: round each cup, or along one waist.
-    snow: ["body", "cup_left", "cup_right"],
-    fur: { pieces: ["cup_left", "cup_right"], waist: false },
-    // The bell hangs from the middle of this mesh, or from the loose end with this number in its cloth chart.
-    bell: { mesh: "ties", tail: 0 },
+    snow: ["body"],
+    fur: { pieces: [], waist: false },
+    bell: null,
     cloth: false,
   },
   rear: {
@@ -47,10 +46,10 @@ export const FIGURES = {
     },
     grip: { reach: 0.109, top: 0.045 },
     heat: 0.46, film: 440, anatomy: "hips",
-    snow: ["body", "bottoms"],
-    fur: { pieces: ["bottoms"], waist: true },
-    bell: { mesh: "bands", tail: 4 },
-    cloth: true,
+    snow: ["body"],
+    fur: { pieces: [], waist: false },
+    bell: null,
+    cloth: false,
   },
 };
 
@@ -59,4 +58,4 @@ const OUTFITS = {
   plain: { cloth: "fabric", key: 0xfff2ea, rim: 0xffded7, festive: false },
   christmas: { cloth: "velvet", key: 0xffead8, rim: 0xffd5ae, festive: true },
 };
-export const OUTFIT = OUTFITS.christmas;
+export const OUTFIT = OUTFITS.plain;
