@@ -16,21 +16,27 @@ function cellKey(x, y, z) {
   return `${x},${y},${z}`;
 }
 
-function prepare(mesh) {
+async function prepare(mesh) {
   if (mesh.userData.rednessState) return mesh.userData.rednessState;
+  if (mesh.userData.rednessPreparing) return mesh.userData.rednessPreparing;
+  mesh.userData.rednessPreparing = (async () => {
   const geometry = mesh.geometry.clone();
   mesh.geometry = geometry;
   const position = geometry.attributes.position;
   const count = position.count;
   const source = geometry.attributes.color;
   const original = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    const k = i * 3;
-    if (source) {
-      original[k] = source.getX(i);
-      original[k + 1] = source.getY(i);
-      original[k + 2] = source.getZ(i);
-    } else original[k] = original[k + 1] = original[k + 2] = 1;
+  for (let start = 0; start < count; start += 4096) {
+    const end = Math.min(count, start + 4096);
+    for (let i = start; i < end; i++) {
+      const k = i * 3;
+      if (source) {
+        original[k] = source.getX(i);
+        original[k + 1] = source.getY(i);
+        original[k + 2] = source.getZ(i);
+      } else original[k] = original[k + 1] = original[k + 2] = 1;
+    }
+    if (end < count) await new Promise(resolve => setTimeout(resolve, 0));
   }
   const color = new THREE.Float32BufferAttribute(original.slice(), 3);
   color.setUsage(THREE.DynamicDrawUsage);
@@ -38,12 +44,16 @@ function prepare(mesh) {
 
   const buckets = new Map();
   const p = new THREE.Vector3();
-  for (let i = 0; i < count; i++) {
-    p.fromBufferAttribute(position, i);
-    const key = cellKey(Math.floor(p.x / CELL), Math.floor(p.y / CELL), Math.floor(p.z / CELL));
-    let bucket = buckets.get(key);
-    if (!bucket) buckets.set(key, bucket = []);
-    bucket.push(i);
+  for (let start = 0; start < count; start += 4096) {
+    const end = Math.min(count, start + 4096);
+    for (let i = start; i < end; i++) {
+      p.fromBufferAttribute(position, i);
+      const key = cellKey(Math.floor(p.x / CELL), Math.floor(p.y / CELL), Math.floor(p.z / CELL));
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, bucket = []);
+      bucket.push(i);
+    }
+    if (end < count) await new Promise(resolve => setTimeout(resolve, 0));
   }
   const state = {
     mesh, original, intensity: new Float32Array(count), color, buckets,
@@ -55,10 +65,14 @@ function prepare(mesh) {
     material.vertexColors = true;
     material.needsUpdate = true;
   }
+  delete mesh.userData.rednessPreparing;
   return state;
+  })();
+  try { return await mesh.userData.rednessPreparing; }
+  catch (error) { delete mesh.userData.rednessPreparing; throw error; }
 }
 
-export function attachRedness(model) {
+export async function attachRedness(model) {
   targets = [];
   activeStates.length = 0;
   model.traverse((object) => {
@@ -71,9 +85,12 @@ export function attachRedness(model) {
       if (object.isMesh && (object.material?.name || "").toLowerCase() !== "fabric") targets.push(object);
     });
   }
-  for (const mesh of targets) {
-    try { activeStates.push(prepare(mesh)); }
-    catch (error) { console.warn("Redness unavailable for mesh", mesh.name, error); }
+  const selected = targets.slice();
+  for (const mesh of selected) {
+    try {
+      const state = await prepare(mesh);
+      if (targets.includes(mesh)) activeStates.push(state);
+    } catch (error) { console.warn("Redness unavailable for mesh", mesh.name, error); }
   }
   targets = targets.filter(mesh => !!mesh.userData.rednessState);
 }
