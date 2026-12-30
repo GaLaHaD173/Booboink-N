@@ -1,4 +1,5 @@
 """Build every figure in headless Blender: meshes, jiggle rigs, the .glb files in site/, .blend files and stills."""
+# Bra garment variants are built as separately named, rig-bound meshes for the browser selector.
 # blender -b --factory-startup -P model/build.py -- [--no-render]
 import argparse
 import hashlib
