@@ -26,6 +26,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: feature/skin-only-model
+      - name: Extract lower-front source assets
+        run: |
+          set -euo pipefail
+          test -s model/lower-front-source-assets.zip
+          unzip -o model/lower-front-source-assets.zip -d .
+          test -s model/assets/base-female.glb
+          test -s model/assets/lower-front-reference.jpg
+          echo "Rigged GLB and reference image are ready."
       - name: Install Blender
         uses: bradyajohnston/setup-blender@v5
         with:
@@ -67,7 +75,7 @@ jobs:
           # The Blender setup action leaves its ~400 MB installer archive in the workspace.
           # It is a build dependency, not part of the website/project.
           rm -f blender-download.tar.xz
-          zip -qr Booboink-N-skin-only.zip . -x ".git/*" "out/*" ".github/*" "blender-download.tar.xz" "Booboink-N-skin-only.zip"
+          zip -qr Booboink-N-skin-only.zip . -x ".git/*" "out/*" ".github/*" "blender-download.tar.xz" "Booboink-N-skin-only.zip" "model/lower-front-source-assets.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Booboink-N-skin-only
