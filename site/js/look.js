@@ -198,6 +198,17 @@ export function surface(mesh) {
 
 // Under ?off=shader every mesh gets its material with no detail code and no noise texture.
 export function materialFor(mesh) {
+  if (mesh.name.startsWith("bra_")) {
+    const source = mesh.material;
+    return new THREE.MeshPhysicalMaterial({
+      color: source.color?.clone() ?? 0x8b3154,
+      roughness: source.roughness ?? 0.48,
+      metalness: source.metalness ?? 0,
+      sheen: 0.38,
+      sheenRoughness: 0.52,
+      side: THREE.DoubleSide,
+    });
+  }
   const { fabric, cup, lift } = surface(mesh);
   const attributes = mesh.geometry.attributes, plain = OFF.has("shader");
   if (!fabric) {
