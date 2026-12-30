@@ -48,7 +48,7 @@ export function enableLooks(model, figure) {
   if (!views.has(model)) {
     const meshes = [];
     model.traverse((mesh) => {
-      if (!mesh.isMesh) return;
+      if (!mesh.isMesh || mesh.name.startsWith("bra_")) return;
       meshes.push({ mesh, surface: surface(mesh), geometry: mesh.geometry, studio: mesh.material });
     });
     views.set(model, { meshes, figure });
