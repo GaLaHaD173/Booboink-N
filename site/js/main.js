@@ -86,11 +86,14 @@ async function load(next) {
   return model;
 }
 
+let showRequest = 0;
 async function show(next) {
+  const request = ++showRequest;
   turn.disabled = true;
   try {
     const model = await load(next);
-    if (active) {
+    if (request !== showRequest) return;
+    if (active && active !== model) {
       modes?.restoreStudio();
       scene.remove(active);
     }
@@ -104,7 +107,6 @@ async function show(next) {
     resetGrip(figure.grip);
     attach(active, figure.rig);
     fitCloth(active, figure);
-    // Snow is an independent scene effect; it must not require a clothing/festive outfit.
     if (OUTFIT.festive && figure.bell) dress(active, figure);
     startSnow(active, ornaments, figure.snow);
     setWeather(weatherState, ornaments, scene, active);
@@ -116,10 +118,12 @@ async function show(next) {
     turn.lastElementChild.textContent = after(figure).name;
     showLoading(1);
   } catch (error) {
-    console.error(error);
+    console.error("Could not switch to " + next.name, error);
     loadFailed();
+    document.getElementById("hint").textContent = "Could not load " + next.name + ". Tap Next to retry.";
+  } finally {
+    if (request === showRequest) turn.disabled = !active;
   }
-  turn.disabled = !active;
 }
 
 weatherButton.addEventListener("click", () => {
