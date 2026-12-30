@@ -34,6 +34,16 @@ jobs:
           test -s model/assets/base-female.glb
           test -s model/assets/lower-front-reference.jpg
           echo "Rigged GLB and reference image are ready."
+      - name: Inspect rigged lower-front source model
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile("model/lower-front-source-assets.zip")
+          for n in z.namelist():
+              info = z.getinfo(n)
+              print(f"ASSET {n} {info.file_size} bytes")
+          PY
       - name: Install Blender
         uses: bradyajohnston/setup-blender@v5
         with:
