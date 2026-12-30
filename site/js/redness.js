@@ -17,12 +17,18 @@ function prepare(mesh) {
   mesh.geometry = mesh.geometry.clone();
   const geometry = mesh.geometry;
   const count = geometry.attributes.position.count;
-  const original = geometry.attributes.color
-    ? geometry.attributes.color.array.slice()
-    : new Float32Array(count * 3).fill(1);
-  if (!geometry.attributes.color) {
-    geometry.setAttribute("color", new THREE.BufferAttribute(original.slice(), 3));
+  const sourceColor = geometry.attributes.color;
+  const original = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const k = i * 3;
+    if (sourceColor) {
+      original[k] = sourceColor.getX(i);
+      original[k + 1] = sourceColor.getY(i);
+      original[k + 2] = sourceColor.getZ(i);
+    } else original[k] = original[k + 1] = original[k + 2] = 1;
   }
+  // Float RGB avoids normalized-byte and RGBA attribute write pitfalls.
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(original.slice(), 3));
   const state = {
     mesh, original, intensity: new Float32Array(count),
     color: geometry.attributes.color, vertex: new THREE.Vector3(),
@@ -87,6 +93,14 @@ export function touchRedness(clientX, clientY, camera, canvas) {
     state.intensity[i] = Math.max(state.intensity[i], strength);
   }
   return true;
+}
+
+export function clearRedness() {
+  for (const state of entries) {
+    state.intensity.fill(0);
+    state.color.array.set(state.original);
+    state.color.needsUpdate = true;
+  }
 }
 
 export function updateRedness(dt) {
