@@ -1,6 +1,7 @@
 """Build every figure in headless Blender: meshes, jiggle rigs, the .glb files in site/, .blend files and stills."""
 # Bra garment variants are built as separately named, rig-bound meshes for the browser selector.
 # Includes the original velvet Christmas bra plus the five reference-inspired designs.
+# Christmas Classic uses a separate brighter satin finish from Original Christmas velvet.
 # blender -b --factory-startup -P model/build.py -- [--no-render]
 import argparse
 import hashlib
