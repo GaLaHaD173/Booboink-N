@@ -8,10 +8,13 @@ on:
       - "site/js/figures.js"
       - "site/js/main.js"
       - "site/js/look.js"
+      - "site/js/modes.js"
+      - "site/js/shaders.js"
+      - "site/js/strain.js"
       - ".github/workflows/skin-only-build.yml"
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
   actions: read
 concurrency:
   group: skin-only-build-${{ github.ref }}
@@ -44,13 +47,21 @@ jobs:
               s = re.sub(rf'file: "({name}\.glb)\?v=[0-9a-f]+"', rf'file: "\1?v={digest}"', s)
           p.write_text(s)
           PY
-      - name: Commit regenerated models and version references
+      - name: Validate generated models and JavaScript syntax
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+users.noreply.github.com"
-          git add site/booboink.glb site/booty.glb site/lower-front.glb site/js/figures.js
-          git diff --cached --quiet || git commit -m "Build skin-only 3D models"
-          git push
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ("booboink", "booty", "lower-front"):
+              p = Path(f"site/{name}.glb")
+              data = p.read_bytes()
+              if len(data) < 20 or data[:4] != b"glTF":
+                  raise SystemExit(f"Invalid or missing GLB: {p}")
+              print(f"Validated {p}: {len(data):,} bytes")
+          PY
+          for file in site/js/figures.js site/js/main.js site/js/modes.js site/js/shaders.js site/js/strain.js; do
+            node --input-type=module --check < "$file"
+          done
       - name: Package complete project after model regeneration
         run: |
           # The Blender setup action leaves its ~400 MB installer archive in the workspace.
