@@ -174,7 +174,9 @@ def bra_material(name, colour, roughness=0.42, sheen=0.32):
 
 def assemble_original_christmas_bra(armature):
     """Recreate the original repository's cup-and-tie bikini geometry as a separate selectable garment."""
-    fabric = look.fabric()
+    # Preserve the original cup-and-tie silhouette, but give it the deep matte velvet
+    # finish of the repository's festive outfit so it is visibly distinct from satin Classic.
+    fabric = bra_material("bra_original_christmas_velvet", (0.34, 0.006, 0.022), 0.84, 0.12)
     left, left_corners, left_rim = cup_object("bra_original_christmas_cup_left", 1, fabric)
     right, right_corners, right_rim = cup_object("bra_original_christmas_cup_right", -1, fabric)
     ties, bands = bikini.strings(left_corners, right_corners)
@@ -197,7 +199,7 @@ def assemble_bras(armature):
         ("teal", (0.008, 0.24, 0.22), 0.34, 0.38),
         ("pink", (0.96, 0.55, 0.66), 0.62, 0.20),
         ("lavender", (0.69, 0.61, 0.82), 0.68, 0.18),
-        ("christmas", (0.52, 0.012, 0.028), 0.34, 0.46),
+        ("christmas", (0.68, 0.018, 0.045), 0.22, 0.62),
     )
     for name, colour, roughness, sheen in designs:
         fabric = bra_material("bra_" + name, colour, roughness, sheen)
