@@ -39,7 +39,8 @@ export const FIGURES = {
     grip: { reach: 0.08, top: Infinity },
     heat: 0.46, film: 440, anatomy: "hips",
     snow: ["body"], fur: { pieces: [], waist: false }, bell: null, cloth: false,
-  },\n  rear: {
+  },
+  rear: {
     file: "booty.glb?v=2c83145c",
     name: "Booty",
     icon: "M12 7.5C8 5.5 4 8.5 4 13c0 4.5 3.5 8 8 8s8-3.5 8-8c0-4.5-4-7.5-8-5.5zM12 7.5c1.7 3 1.7 6.5.4 9.5"
