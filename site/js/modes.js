@@ -121,7 +121,8 @@ export function updateLook(dt) {
   if (mode === MODE.STUDIO) return;
   uniforms.uTime.value += dt;
   if (mode === MODE.METAL) {
-    const moving = Math.min(1, (springs[0].v.length() + springs[1].v.length()) / HOT_SPEED);
+    const moving = springs.length >= 2
+      ? Math.min(1, (springs[0].v.length() + springs[1].v.length()) / HOT_SPEED) : 0;
     uniforms.uMotion.value = THREE.MathUtils.damp(uniforms.uMotion.value, moving, WARM_RATE, dt);
   }
   if (mode === MODE.THERMAL) {
