@@ -44,6 +44,10 @@ jobs:
               info = z.getinfo(n)
               print(f"ASSET {n} {info.file_size} bytes")
           PY
+      - name: Install Blender
+        uses: bradyajohnston/setup-blender@v5
+        with:
+          version: "5.1.0"
       - name: Inspect imported lower-front rig and texture layout
         run: |
           set -euo pipefail
@@ -74,10 +78,6 @@ jobs:
           print("LOWER_FRONT_SOURCE_REPORT=" + json.dumps(report))
           PY
           blender -b --factory-startup -P /tmp/inspect_lower_front.py
-      - name: Install Blender
-        uses: bradyajohnston/setup-blender@v5
-        with:
-          version: "5.1.0"
       - name: Verify build tools
         run: |
           blender --version
