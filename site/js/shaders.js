@@ -24,7 +24,11 @@ void main() {
   #include <skinning_vertex>
   vStrain = 0.0;
   if (uMode == STRESS) {
-    ${areaChange}
+    #ifdef USE_SKINNING
+      ${areaChange}
+    #else
+      vStrain = 0.0;
+    #endif
   }
   #include <project_vertex>
   vRest = position;
