@@ -1,37 +1,53 @@
-// Surface redness: colour the actual skin vertices around a raycast touch point.
-// The colour lives on the body mesh, so it follows its shape, lighting and rigged movement.
+// Surface redness on the real body mesh. Spatial buckets avoid scanning every vertex on each touch,
+// and a sparse active list avoids walking the whole mesh on every animation frame.
 import * as THREE from "three";
 
-const RADIUS = 0.048;       // metres; broad enough to read as a soft skin flush, not a dot
-const FADE_SECONDS = 6.8;
+const RADIUS = 0.052;
+const CELL = RADIUS;
+const FADE_SECONDS = 7.2;
 const RED = new THREE.Color(1.34, 0.48, 0.52);
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const vertex = new THREE.Vector3();
-const entries = [];
+const activeStates = [];
 let targets = [];
+
+function cellKey(x, y, z) {
+  return `${x},${y},${z}`;
+}
 
 function prepare(mesh) {
   if (mesh.userData.rednessState) return mesh.userData.rednessState;
-  // A private geometry prevents colour changes leaking into another GLTF instance.
-  mesh.geometry = mesh.geometry.clone();
-  const geometry = mesh.geometry;
-  const count = geometry.attributes.position.count;
-  const sourceColor = geometry.attributes.color;
+  const geometry = mesh.geometry.clone();
+  mesh.geometry = geometry;
+  const position = geometry.attributes.position;
+  const count = position.count;
+  const source = geometry.attributes.color;
   const original = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const k = i * 3;
-    if (sourceColor) {
-      original[k] = sourceColor.getX(i);
-      original[k + 1] = sourceColor.getY(i);
-      original[k + 2] = sourceColor.getZ(i);
+    if (source) {
+      original[k] = source.getX(i);
+      original[k + 1] = source.getY(i);
+      original[k + 2] = source.getZ(i);
     } else original[k] = original[k + 1] = original[k + 2] = 1;
   }
-  // Float RGB avoids normalized-byte and RGBA attribute write pitfalls.
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(original.slice(), 3));
+  const color = new THREE.Float32BufferAttribute(original.slice(), 3);
+  color.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute("color", color);
+
+  const buckets = new Map();
+  const p = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    p.fromBufferAttribute(position, i);
+    const key = cellKey(Math.floor(p.x / CELL), Math.floor(p.y / CELL), Math.floor(p.z / CELL));
+    let bucket = buckets.get(key);
+    if (!bucket) buckets.set(key, bucket = []);
+    bucket.push(i);
+  }
   const state = {
-    mesh, original, intensity: new Float32Array(count),
-    color: geometry.attributes.color, vertex: new THREE.Vector3(),
+    mesh, original, intensity: new Float32Array(count), color, buckets,
+    active: [], activeFlag: new Uint8Array(count), vertex: new THREE.Vector3(),
   };
   mesh.userData.rednessState = state;
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -39,28 +55,33 @@ function prepare(mesh) {
     material.vertexColors = true;
     material.needsUpdate = true;
   }
-  entries.push(state);
   return state;
 }
 
 export function attachRedness(model) {
   targets = [];
+  activeStates.length = 0;
   model.traverse((object) => {
-    if (!object.isMesh || object.material?.name === "fabric") return;
-    // The skin is the body mesh. Keep a fallback for model revisions that rename it.
-    if (object.name === "body" || object.name.toLowerCase().includes("skin")) {
-      prepare(object);
-      targets.push(object);
-    }
+    if (!object.isMesh || (object.material?.name || "").toLowerCase() === "fabric") return;
+    const name = (object.name || "").toLowerCase();
+    if (name === "body" || name.includes("skin")) targets.push(object);
   });
   if (!targets.length) {
     model.traverse((object) => {
-      if (object.isMesh && object.material?.name !== "fabric") {
-        prepare(object);
-        targets.push(object);
-      }
+      if (object.isMesh && (object.material?.name || "").toLowerCase() !== "fabric") targets.push(object);
     });
   }
+  for (const mesh of targets) {
+    try { activeStates.push(prepare(mesh)); }
+    catch (error) { console.warn("Redness unavailable for mesh", mesh.name, error); }
+  }
+  targets = targets.filter(mesh => !!mesh.userData.rednessState);
+}
+
+function addActive(state, index) {
+  if (state.activeFlag[index]) return;
+  state.activeFlag[index] = 1;
+  state.active.push(index);
 }
 
 export function touchRedness(clientX, clientY, camera, canvas) {
@@ -72,56 +93,97 @@ export function touchRedness(clientX, clientY, camera, canvas) {
   const hits = raycaster.intersectObjects(targets, false);
   if (!hits.length) return false;
 
-  const hit = hits[0];
-  const state = hit.object.userData.rednessState;
+  const hit = hits[0], state = hit.object.userData.rednessState;
   if (!state) return false;
-  const mesh = state.mesh, geometry = mesh.geometry;
-  const position = geometry.attributes.position;
-  const point = hit.point;
-  const radiusSq = RADIUS * RADIUS;
+  const mesh = state.mesh;
   mesh.updateMatrixWorld(true);
+  const localHit = mesh.worldToLocal(hit.point.clone());
+  const r = RADIUS / Math.max(0.001, mesh.getWorldScale(vertex).x);
+  const minX = Math.floor((localHit.x - r) / CELL), maxX = Math.floor((localHit.x + r) / CELL);
+  const minY = Math.floor((localHit.y - r) / CELL), maxY = Math.floor((localHit.y + r) / CELL);
+  const minZ = Math.floor((localHit.z - r) / CELL), maxZ = Math.floor((localHit.z + r) / CELL);
+  const radiusSq = r * r;
+  let touched = false;
 
-  // Evaluate the deformed vertex positions once per touch. Vertex colours are then
-  // interpolated by the GPU across the real triangles of the skin surface.
-  for (let i = 0; i < position.count; i++) {
-    mesh.getVertexPosition(i, state.vertex);
-    mesh.localToWorld(state.vertex);
-    const d2 = state.vertex.distanceToSquared(point);
-    if (d2 >= radiusSq) continue;
-    const falloff = 1 - THREE.MathUtils.smoothstep(Math.sqrt(d2), 0, RADIUS);
-    const strength = 0.92 * falloff * falloff;
-    state.intensity[i] = Math.max(state.intensity[i], strength);
+  for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) for (let z = minZ; z <= maxZ; z++) {
+    const bucket = state.buckets.get(cellKey(x, y, z));
+    if (!bucket) continue;
+    for (const i of bucket) {
+      mesh.getVertexPosition(i, state.vertex);
+      const d2 = state.vertex.distanceToSquared(localHit);
+      if (d2 >= radiusSq) continue;
+      const falloff = 1 - THREE.MathUtils.smoothstep(Math.sqrt(d2), 0, r);
+      const strength = 0.96 * falloff * falloff;
+      state.intensity[i] = Math.max(state.intensity[i], strength);
+      addActive(state, i);
+      touched = true;
+    }
   }
-  return true;
+  return touched;
+}
+
+function uploadSparse(state, changed) {
+  if (!changed.length) return;
+  changed.sort((a, b) => a - b);
+  state.color.clearUpdateRanges();
+  let start = changed[0], end = start;
+  for (let i = 1; i < changed.length; i++) {
+    const index = changed[i];
+    if (index <= end + 1) end = index;
+    else {
+      state.color.addUpdateRange(start * 3, (end - start + 1) * 3);
+      start = end = index;
+    }
+  }
+  state.color.addUpdateRange(start * 3, (end - start + 1) * 3);
+  state.color.needsUpdate = true;
 }
 
 export function clearRedness() {
-  for (const state of entries) {
-    state.intensity.fill(0);
-    state.color.array.set(state.original);
-    state.color.needsUpdate = true;
+  for (const state of activeStates) {
+    const changed = state.active;
+    for (const i of changed) {
+      state.intensity[i] = 0;
+      state.activeFlag[i] = 0;
+      const k = i * 3;
+      state.color.array[k] = state.original[k];
+      state.color.array[k + 1] = state.original[k + 1];
+      state.color.array[k + 2] = state.original[k + 2];
+    }
+    uploadSparse(state, changed);
+    state.active = [];
   }
 }
 
 export function updateRedness(dt) {
   const decay = Math.exp(-Math.max(0, dt) / FADE_SECONDS);
-  for (const state of entries) {
-    let changed = false;
-    const colors = state.color.array;
-    for (let i = 0; i < state.intensity.length; i++) {
-      let amount = state.intensity[i];
+  for (const state of activeStates) {
+    const active = state.active;
+    if (!active.length) continue;
+    const colors = state.color.array, changed = [];
+    let write = 0;
+    for (let n = 0; n < active.length; n++) {
+      const i = active[n];
+      let amount = state.intensity[i] * decay;
       if (amount < 0.002) {
-        if (amount !== 0) { state.intensity[i] = 0; changed = true; }
+        amount = 0;
+        state.activeFlag[i] = 0;
+        const k = i * 3;
+        colors[k] = state.original[k];
+        colors[k + 1] = state.original[k + 1];
+        colors[k + 2] = state.original[k + 2];
+        changed.push(i);
         continue;
       }
-      amount *= decay;
       state.intensity[i] = amount;
-      const k = i * 3, blend = amount;
-      colors[k] = state.original[k] * (1 + (RED.r - 1) * blend);
-      colors[k + 1] = state.original[k + 1] * (1 + (RED.g - 1) * blend);
-      colors[k + 2] = state.original[k + 2] * (1 + (RED.b - 1) * blend);
-      changed = true;
+      const k = i * 3;
+      colors[k] = state.original[k] * (1 + (RED.r - 1) * amount);
+      colors[k + 1] = state.original[k + 1] * (1 + (RED.g - 1) * amount);
+      colors[k + 2] = state.original[k + 2] * (1 + (RED.b - 1) * amount);
+      changed.push(i);
+      active[write++] = i;
     }
-    if (changed) state.color.needsUpdate = true;
+    active.length = write;
+    uploadSparse(state, changed);
   }
 }
