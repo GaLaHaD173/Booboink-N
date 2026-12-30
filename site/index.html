@@ -44,19 +44,6 @@
   #redness { position: fixed; top: 5.5rem; right: 0.75rem; }
   #motion { position: fixed; top: 7.875rem; right: 0.75rem; }
   #redness[aria-pressed="false"] { opacity: 0.55; }
-  #impact { position: fixed; z-index: 3; width: 8rem; height: 8rem; margin: -4rem 0 0 -4rem;
-            border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(0.72);
-            filter: blur(0.28rem);
-            background: radial-gradient(ellipse at center, #c51f35b8 0%, #d02b40a0 24%, #d13a4a78 43%,
-              #c9364660 61%, #b52e4140 78%, transparent 100%); }
-  #impact.active { animation: impactFade 7.5s ease-out forwards; }
-  @keyframes impactFade {
-    0% { opacity: 0; transform: scale(0.72); }
-    12% { opacity: 0.88; transform: scale(0.88); }
-    32% { opacity: 1; transform: scale(1.02); }
-    68% { opacity: 0.66; transform: scale(1.12); }
-    100% { opacity: 0; transform: scale(1.24); }
-  }
   button.chip { cursor: pointer; }
   #turn { display: flex; align-items: center; gap: 0.375rem; color: #fff1ef; background: #a3213bdd; }
   #turn svg { width: 1rem; height: 1rem; }
@@ -186,7 +173,6 @@
 </head>
 <body>
 <div id="loading"><div></div></div>
-<div id="impact" aria-hidden="true"></div>
 <div id="name" class="chip">Boobies Boink Simulator</div>
 <div id="views">
 <button id="look" class="chip" disabled><span data-word="studio" aria-live="polite">Studio</span></button>
