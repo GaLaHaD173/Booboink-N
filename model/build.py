@@ -296,7 +296,12 @@ def assemble_booty():
     shared.bind(skin, armature, booty.JOINTS, shares)
 
 
-def assemble_lower_front():\n    """Standalone clinical lower-front anatomical figure."""\n    lower_front.assemble()\n\n\ndef export(path):
+def assemble_lower_front():
+    """Standalone clinical lower-front anatomical figure."""
+    lower_front.assemble()
+
+
+def export(path):
     """Write the scene as a .glb and print the address the page must ask for."""
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_apply=True,
                               export_skins=True, export_animations=False, export_cameras=False, export_lights=False,
