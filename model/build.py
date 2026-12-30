@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
-from booboink import bikini, body, booty, look, rig, shared  # noqa: E402
+from booboink import bikini, body, booty, look, rig, shared, lower_front  # noqa: E402
 
 OUT, WEB = ROOT / "out", ROOT / "site"
 CORD_BEVEL_RESOLUTION = 3
@@ -296,7 +296,7 @@ def assemble_booty():
     shared.bind(skin, armature, booty.JOINTS, shares)
 
 
-def export(path):
+def assemble_lower_front():\n    """Standalone clinical lower-front anatomical figure."""\n    lower_front.assemble()\n\n\ndef export(path):
     """Write the scene as a .glb and print the address the page must ask for."""
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", export_apply=True,
                               export_skins=True, export_animations=False, export_cameras=False, export_lights=False,
