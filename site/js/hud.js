@@ -15,7 +15,7 @@ const DEBUG = location.search.includes("debug");
 
 const hint = document.getElementById("hint"), fps = document.getElementById("fps");
 const card = document.getElementById("card"), loading = document.getElementById("loading");
-document.getElementById("update").hidden = !OUTFIT.festive;
+document.getElementById("update").hidden = true; // Keep the festive effects, omit the corner tag.
 let frames = 0, seenEvents = 0, judgeFrom = Infinity, slowFor = 0, lost = 0;
 
 export function countFrame() {
