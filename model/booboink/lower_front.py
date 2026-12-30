@@ -28,3 +28,5 @@ def assemble():
     ellipsoid("external_fold_left",(0.020,-0.094,-0.135),(0.018,0.010,0.045),skin,40,28)
     ellipsoid("external_fold_right",(-0.020,-0.094,-0.135),(0.018,0.010,0.045),skin,40,28)
     ellipsoid("central_anatomical_detail",(0.0,-0.100,-0.139),(0.008,0.006,0.027),skin,32,24)
+
+# Build revision: regenerate after correcting the export entry point.
