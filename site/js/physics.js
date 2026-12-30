@@ -65,7 +65,7 @@ export function attach(model, figureRig) {
                    x: new THREE.Vector3(), v: new THREE.Vector3(), heading: new THREE.Vector3(), slow: 0,
                    w: 2 * Math.PI * rig.hz * (1 + rig.spread * i), zeta: rig.damping * (1 + DAMPING_SPREAD * i) });
   });
-  restGap = springs[0].centre.distanceTo(springs[1].centre);
+  if (springs.length >= 2) restGap = springs[0].centre.distanceTo(springs[1].centre);
 }
 
 // fn() is called once for each jiggle.
