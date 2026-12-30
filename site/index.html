@@ -46,15 +46,15 @@
   #redness[aria-pressed="false"] { opacity: 0.55; }
   #impact { position: fixed; z-index: 3; width: 8rem; height: 8rem; margin: -4rem 0 0 -4rem;
             border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(0.72);
-            filter: blur(0.45rem);
-            background: radial-gradient(ellipse at center, #b92d3b52 0%, #c43b4840 24%, #c64b5630 43%,
-              #b84a5420 61%, #a33d4b0c 78%, transparent 100%); }
+            filter: blur(0.28rem);
+            background: radial-gradient(ellipse at center, #c51f35b8 0%, #d02b40a0 24%, #d13a4a78 43%,
+              #c9364660 61%, #b52e4140 78%, transparent 100%); }
   #impact.active { animation: impactFade 7.5s ease-out forwards; }
   @keyframes impactFade {
     0% { opacity: 0; transform: scale(0.72); }
-    12% { opacity: 0.72; transform: scale(0.88); }
-    32% { opacity: 0.82; transform: scale(1.02); }
-    68% { opacity: 0.48; transform: scale(1.12); }
+    12% { opacity: 0.88; transform: scale(0.88); }
+    32% { opacity: 1; transform: scale(1.02); }
+    68% { opacity: 0.66; transform: scale(1.12); }
     100% { opacity: 0; transform: scale(1.24); }
   }
   button.chip { cursor: pointer; }
