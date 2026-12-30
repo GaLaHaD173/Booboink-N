@@ -29,6 +29,28 @@ let weatherState = 1; // snow
 let rednessEnabled = true;
 const rednessButton = document.getElementById("redness");
 const motionButton = document.getElementById("motion");
+const braControls = document.getElementById("bra-controls");
+const braToggle = document.getElementById("bra-toggle");
+const braStyle = document.getElementById("bra-style");
+let braEnabled = false;
+let braChoice = "red";
+function applyBra(model = active) {
+  if (!model) return;
+  model.traverse((object) => {
+    if (!object.isMesh || !object.name.startsWith("bra_")) return;
+    object.visible = braEnabled && object.name.startsWith("bra_" + braChoice);
+  });
+  braToggle.textContent = "Bra: " + (braEnabled ? "On" : "Off");
+  braToggle.setAttribute("aria-pressed", String(braEnabled));
+}
+braToggle.addEventListener("click", () => {
+  braEnabled = !braEnabled;
+  applyBra();
+});
+braStyle.addEventListener("change", () => {
+  braChoice = braStyle.value;
+  applyBra();
+});
 renderer.domElement.addEventListener("pointerdown", (e) => {
   if (rednessEnabled) touchRedness(e.clientX, e.clientY, camera, renderer.domElement);
 });
@@ -69,6 +91,8 @@ async function show(next) {
     }
     active = model;
     figure = next;
+    braControls.hidden = figure !== FIGURES.front;
+    applyBra(active);
     attachRedness(active);
     scene.add(active);
     frameModel(figure.frame);
