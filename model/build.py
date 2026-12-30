@@ -179,6 +179,7 @@ def assemble_bras(armature):
         ("teal", (0.008, 0.24, 0.22), 0.34, 0.38),
         ("pink", (0.96, 0.55, 0.66), 0.62, 0.20),
         ("lavender", (0.69, 0.61, 0.82), 0.68, 0.18),
+        ("christmas", (0.52, 0.012, 0.028), 0.34, 0.46),
     )
     for name, colour, roughness, sheen in designs:
         fabric = bra_material("bra_" + name, colour, roughness, sheen)
@@ -198,6 +199,21 @@ def assemble_bras(armature):
         cords = string_object("bra_" + name + "_straps", paths,
                               bikini.string_radii(paths, bikini.CENTRE_TIE), fabric)
         rig.bind(cords, armature, paths, bikini.CENTRE_TIE)
+        if name == "christmas":
+            # Classic festive red cups with soft ivory shoulder straps and lower band.
+            ivory = bra_material("bra_christmas_ivory", (0.94, 0.86, 0.73), 0.78, 0.22)
+            festive_paths = [paths[1], paths[2], paths[3], paths[4]]
+            trim = string_object("bra_christmas_ivory_trim", festive_paths,
+                                 bikini.string_radii(festive_paths), ivory)
+            rig.bind(trim, armature, festive_paths, None)
+            # A small gold centre charm completes the original festive look.
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.003,
+                                                  location=(0.0, body.front(-0.015), -0.015))
+            charm = bpy.context.object
+            charm.name = "bra_christmas_charm"
+            charm.scale = (0.72, 0.35, 1.0)
+            charm.data.materials.append(bra_material("bra_christmas_gold", (0.83, 0.48, 0.08), 0.24, 0.55))
+            rig.bind(charm, armature)
         # The red reference is a harness: add crossing front straps and a lower centre drop.
         if name == "red":
             extra = [
