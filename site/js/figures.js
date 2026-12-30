@@ -33,7 +33,7 @@ export const FIGURES = {
     file: "lower-front.glb?v=00000000",
     name: "Lower Front",
     icon: "M5 4h14l-2 6-1 10H8L7 10zM8 10h8",
-    frame: { width: 0.43, height: 0.52, fade: 0.28, centre: -0.035 },
+    frame: { width: 0.43, height: 0.50, fade: 0.28, centre: 0.835 },
     axis: 0,
     rig: { bones: [], tips: [], hz: 1, damping: 0.1, spread: 0, travel: 0.01, gap: 0, radius: 0.05, swing: 0, slide: 0, followHz: 1, followGain: 0, coupling: 0, drag: 0, driveGain: 0, stop: 0 },
     grip: { reach: 0.08, top: Infinity },
