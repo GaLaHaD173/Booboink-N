@@ -171,8 +171,25 @@ def bra_material(name, colour, roughness=0.42, sheen=0.32):
     return material
 
 
+def assemble_original_christmas_bra(armature):
+    """Recreate the original repository's cup-and-tie bikini geometry as a separate selectable garment."""
+    fabric = look.fabric()
+    left, left_corners, left_rim = cup_object("bra_original_christmas_cup_left", 1, fabric)
+    right, right_corners, right_rim = cup_object("bra_original_christmas_cup_right", -1, fabric)
+    ties, bands = bikini.strings(left_corners, right_corners)
+    tie_cords = string_object("bra_original_christmas_ties", ties,
+                              bikini.string_radii(ties, bikini.CENTRE_TIE), fabric)
+    band_cords = string_object("bra_original_christmas_bands", bands,
+                               bikini.string_radii(bands), fabric)
+    for ob in (left, right):
+        rig.bind(ob, armature)
+    rig.bind(tie_cords, armature, ties, free=bikini.CENTRE_TIE)
+    rig.bind(band_cords, armature, bands)
+
+
 def assemble_bras(armature):
-    """Build five separate, rig-bound garment sets; the browser selects one without touching the skin."""
+    """Build selectable, rig-bound garment sets; the browser selects one without touching the skin."""
+    assemble_original_christmas_bra(armature)
     designs = (
         ("red", (0.48, 0.012, 0.035), 0.30, 0.42),
         ("black", (0.012, 0.010, 0.016), 0.48, 0.28),
