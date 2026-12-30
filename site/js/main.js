@@ -37,8 +37,13 @@ let braChoice = "red";
 function applyBra(model = active) {
   if (!model) return;
   model.traverse((object) => {
-    if (!object.isMesh || !object.name.startsWith("bra_")) return;
-    object.visible = braEnabled && object.name.startsWith("bra_" + braChoice);
+    if (!object.isMesh) return;
+    if (object.name.startsWith("bra_")) {
+      object.visible = braEnabled && object.name.startsWith("bra_" + braChoice);
+    } else if (object.name.startsWith("nipple_")) {
+      // The garment is an opaque outer layer: hide the raised skin details while it is worn.
+      object.visible = !braEnabled;
+    }
   });
   braToggle.textContent = "Bra: " + (braEnabled ? "On" : "Off");
   braToggle.setAttribute("aria-pressed", String(braEnabled));
