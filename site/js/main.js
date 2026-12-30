@@ -17,7 +17,7 @@ import { playBoink, ringBell } from "./sound.js";
 import { setWeather, updateWeather } from "./weather.js";
 import { attachRedness, clearRedness, touchRedness, updateRedness } from "./redness.js";
 
-// Touch redness uses spatially indexed skin vertices and sparse GPU updates for mobile performance.
+// Touch redness uses spatially indexed skin vertices, chunked preparation and sparse GPU updates.
  // The loading bar fills to LOADED_SHARE while the file arrives and completes when the figure is on show.
 const MAX_FRAME_S = 0.05, HAPTIC_MS = 12, LOADED_SHARE = 0.95;
 const ORDER = Object.values(FIGURES);
