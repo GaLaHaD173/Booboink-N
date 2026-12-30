@@ -15,8 +15,9 @@ import { dress, ornaments, swingBell } from "./christmas.js";
 import { fall, shakeSnow, startSnow } from "./snow.js";
 import { playBoink, ringBell } from "./sound.js";
 import { setWeather, updateWeather } from "./weather.js";
+import { attachRedness, clearRedness, touchRedness, updateRedness } from "./redness.js";
 
-// Touch redness uses a stronger, more visible soft blush; rain rendering remains independent.\n// The loading bar fills to LOADED_SHARE while the file arrives and completes when the figure is on show.
+// The loading bar fills to LOADED_SHARE while the file arrives and completes when the figure is on show.
 const MAX_FRAME_S = 0.05, HAPTIC_MS = 12, LOADED_SHARE = 0.95;
 const ORDER = Object.values(FIGURES);
 const turn = document.getElementById("turn"), models = new Map();
@@ -27,24 +28,14 @@ let weatherState = 1; // snow
 let rednessEnabled = true;
 const rednessButton = document.getElementById("redness");
 const motionButton = document.getElementById("motion");
-const impact = document.getElementById("impact");
-let impactTimer = 0;
-function showImpact(x, y) {
-  if (!rednessEnabled) return;
-  impact.style.left = `${x}px`;
-  impact.style.top = `${y}px`;
-  impact.classList.remove("active");
-  void impact.offsetWidth;
-  impact.classList.add("active");
-  clearTimeout(impactTimer);
-  impactTimer = setTimeout(() => impact.classList.remove("active"), 7800);
-}
-renderer.domElement.addEventListener("pointerdown", (e) => showImpact(e.clientX, e.clientY));
+renderer.domElement.addEventListener("pointerdown", (e) => {
+  if (rednessEnabled) touchRedness(e.clientX, e.clientY, camera, renderer.domElement);
+});
 rednessButton.addEventListener("click", () => {
   rednessEnabled = !rednessEnabled;
   rednessButton.textContent = `Redness: ${rednessEnabled ? "On" : "Off"}`;
   rednessButton.setAttribute("aria-pressed", String(rednessEnabled));
-  if (!rednessEnabled) { impact.classList.remove("active"); clearTimeout(impactTimer); }
+  if (!rednessEnabled) clearRedness();
 });
 motionButton.addEventListener("click", async () => {
   motionButton.textContent = "Checking…";
@@ -77,6 +68,7 @@ async function show(next) {
     }
     active = model;
     figure = next;
+    attachRedness(active);
     scene.add(active);
     frameModel(figure.frame);
     resetGrip(figure.grip);
@@ -150,6 +142,7 @@ renderer.setAnimationLoop((now) => {
   }
   modes?.updateLook(elapsed);
   updateWeather(dt, active, ornaments);
+  updateRedness(elapsed);
   renderer.render(scene, camera);
   countFrame();
 });
