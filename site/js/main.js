@@ -16,7 +16,7 @@ import { fall, shakeSnow, startSnow } from "./snow.js";
 import { playBoink, ringBell } from "./sound.js";
 import { setWeather, updateWeather } from "./weather.js";
 
-// Touch redness and motion controls are opt-in and kept separate from the rain renderer.\n// The loading bar fills to LOADED_SHARE while the file arrives and completes when the figure is on show.
+// Touch redness uses a stronger, more visible soft blush; rain rendering remains independent.\n// The loading bar fills to LOADED_SHARE while the file arrives and completes when the figure is on show.
 const MAX_FRAME_S = 0.05, HAPTIC_MS = 12, LOADED_SHARE = 0.95;
 const ORDER = Object.values(FIGURES);
 const turn = document.getElementById("turn"), models = new Map();
