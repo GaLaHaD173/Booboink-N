@@ -1,4 +1,4 @@
-name: Build skin-only model
+name: Build skin-only model with original Christmas outfit and switch fixes
 on:
   push:
     branches:
