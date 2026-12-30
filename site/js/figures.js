@@ -30,7 +30,7 @@ export const FIGURES = {
     cloth: false,
   },
   lower: {
-    file: "lower-front.glb?v=pending",
+    file: "lower-front.glb?v=00000000",
     name: "Lower Front",
     icon: "M5 4h14l-2 6-1 10H8L7 10zM8 10h8",
     frame: { width: 0.43, height: 0.52, fade: 0.28, centre: -0.035 },
