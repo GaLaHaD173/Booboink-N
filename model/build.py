@@ -148,6 +148,68 @@ def nipple_object(side, armature):
     return nipple
 
 
+
+def bra_material(name, colour, roughness=0.42, sheen=0.32):
+    """A distinct fabric finish for one selectable bra design."""
+    material = bpy.data.materials.new(name)
+    material.diffuse_color = (*colour, 1.0)
+    material.use_nodes = True
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (*colour, 1.0)
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Sheen Weight"].default_value = sheen
+    noise = nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 1450.0
+    noise.inputs["Detail"].default_value = 2.0
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.16
+    bump.inputs["Distance"].default_value = 0.00008
+    links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    return material
+
+
+def assemble_bras(armature):
+    """Build five separate, rig-bound garment sets; the browser selects one without touching the skin."""
+    designs = (
+        ("red", (0.48, 0.012, 0.035), 0.30, 0.42),
+        ("black", (0.012, 0.010, 0.016), 0.48, 0.28),
+        ("teal", (0.008, 0.24, 0.22), 0.34, 0.38),
+        ("pink", (0.96, 0.55, 0.66), 0.62, 0.20),
+        ("lavender", (0.69, 0.61, 0.82), 0.68, 0.18),
+    )
+    for name, colour, roughness, sheen in designs:
+        fabric = bra_material("bra_" + name, colour, roughness, sheen)
+        cups = []
+        for side, suffix in ((1, "L"), (-1, "R")):
+            verts, faces, corners, weave, trim, rim = bikini.cup(side)
+            # The cup surface is a real fitted mesh, offset just above the skin.
+            ob = mesh_object("bra_" + name + "_cup_" + suffix, verts, faces, fabric)
+            solid = ob.modifiers.new("fabric thickness", "SOLIDIFY")
+            solid.thickness, solid.offset, solid.use_rim_only = 0.0012, -0.4, False
+            rig.bind(ob, armature)
+            cups.append((corners, rim))
+        left, right = cups[0][0], cups[1][0]
+        ties, bands = bikini.strings(left, right)
+        # Every design gets its own sewn straps and under-band, not a flat image overlay.
+        paths = ties + bands
+        cords = string_object("bra_" + name + "_straps", paths,
+                              bikini.string_radii(paths, bikini.CENTRE_TIE), fabric)
+        rig.bind(cords, armature, paths, bikini.CENTRE_TIE)
+        # The red reference is a harness: add crossing front straps and a lower centre drop.
+        if name == "red":
+            extra = [
+                bikini.lay(bikini.line(left["apex"], right["inner"], 34)),
+                bikini.lay(bikini.line(right["apex"], left["inner"], 34)),
+                bikini.lay(bikini.line((0.0, body.front(-0.02), -0.02),
+                                       (0.0, body.front(-0.125), -0.125), 28)),
+            ]
+            harness = string_object("bra_red_harness", extra,
+                                    [np.ones(len(p)) for p in extra], fabric)
+            rig.bind(harness, armature, extra, None)
+
+
 def assemble_bust(step):
     """Skin-only bust, retaining the original surface, armature and jiggle weights."""
     t0 = time.time()
@@ -162,6 +224,7 @@ def assemble_bust(step):
     rig.bind(skin, armature)
     nipple_object(1, armature)
     nipple_object(-1, armature)
+    assemble_bras(armature)
 
 
 def booty_skin_colour(verts, shade):
