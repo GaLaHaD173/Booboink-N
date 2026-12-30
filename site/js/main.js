@@ -33,7 +33,7 @@ const braControls = document.getElementById("bra-controls");
 const braToggle = document.getElementById("bra-toggle");
 const braStyle = document.getElementById("bra-style");
 let braEnabled = false;
-let braChoice = "red";
+let braChoice = "original_christmas";
 function applyBra(model = active) {
   if (!model) return;
   model.traverse((object) => {
