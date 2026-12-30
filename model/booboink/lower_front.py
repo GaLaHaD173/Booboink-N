@@ -4,7 +4,7 @@ The silhouette is one smooth implicit surface (Blender metaballs), not a pile of
 intersecting spheres. Front faces -Y; +Z is upward, matching the bust figure.
 """
 import bpy
-from mathutils import Vector
+from pathlib import Path
 from . import look
 
 
@@ -83,59 +83,41 @@ def fold_curve(name, points, bevel, material):
 
 
 def assemble():
-    """Create a continuous, anatomically proportioned frontal lower-body study."""
-    skin = look.skin()
-    body = make_body(skin)
+    """Import the supplied full-body rig and use its UV-mapped skin as the lower-front figure.
 
-    # Slightly warmer, subtle tissue tint for readable clinical surface transitions.
-    tissue = bpy.data.materials.new("external_anatomy_tone")
-    tissue.diffuse_color = (0.49, 0.25, 0.20, 1.0)
-    tissue.use_nodes = True
-    bsdf = next(node for node in tissue.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
-    bsdf.inputs["Base Color"].default_value = (0.34, 0.105, 0.082, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.52
-    bsdf.inputs["Subsurface Weight"].default_value = 0.12
+    The browser frames the pelvis and proximal thighs; the complete skinned mesh remains
+    intact so the view is a real continuous body surface rather than a cropped 2D plate.
+    """
+    source = Path(__file__).resolve().parents[1] / "assets" / "base-female.glb"
+    if not source.is_file():
+        raise FileNotFoundError(f"Missing rigged lower-front source: {source}")
 
-    # The vulva is arranged superior-to-inferior: clitoral hood, labial folds,
-    # vestibule, urethral meatus and vaginal introitus. All details are modest
-    # in scale and anatomically nested within the outer labia.
-    ellipsoid("mons_pubis_contour", (0.0, -0.086, -0.092),
-              (0.060, 0.012, 0.035), skin, 64, 40)
+    bpy.ops.import_scene.gltf(filepath=str(source))
+    body = bpy.data.objects.get("base_female_body")
+    armature = bpy.data.objects.get("base_female_body.rig")
+    if body is None or body.type != "MESH":
+        raise RuntimeError("The source GLB has no base_female_body mesh")
+    if armature is None or armature.type != "ARMATURE":
+        raise RuntimeError("The source GLB has no base_female_body.rig armature")
+    if not any(mod.type == "ARMATURE" and mod.object == armature for mod in body.modifiers):
+        raise RuntimeError("The source body mesh is not bound to its imported armature")
+    if not body.data.uv_layers:
+        raise RuntimeError("The source body mesh has no UV map")
 
-    # Outer labia majora: paired elongated soft folds, angled slightly outward
-    # superiorly and tapering toward the posterior commissure.
-    for side, label in ((1, "L"), (-1, "R")):
-        ellipsoid("labia_majora_" + label,
-                  (side * 0.025, -0.091, -0.143),
-                  (0.021, 0.012, 0.055), skin, 56, 40)
+    # Discard importer helper primitives and the separate high-poly head detail.
+    # Keep only the main skinned body and its actual armature.
+    keep = {body, armature}
+    for obj in list(bpy.context.scene.objects):
+        if obj not in keep:
+            bpy.data.objects.remove(obj, do_unlink=True)
 
-    # Inner labia minora are narrower, thinner folds inside the outer folds.
-    for side, label in ((1, "L"), (-1, "R")):
-        fold_curve("labia_minora_" + label, [
-            (side * 0.006, -0.104, -0.104),
-            (side * 0.012, -0.107, -0.125),
-            (side * 0.010, -0.108, -0.151),
-            (side * 0.004, -0.105, -0.171),
-        ], 0.0042, tissue)
+    body.name = "body"
+    body.data.name = "lower_front_rigged_skin"
+    body.data.materials.clear()
+    body.data.materials.append(look.skin())
+    for polygon in body.data.polygons:
+        polygon.use_smooth = True
 
-    # Clitoral hood at the anterior/superior meeting of the labia minora.
-    ellipsoid("clitoral_hood", (0.0, -0.105, -0.105),
-              (0.010, 0.006, 0.009), tissue, 40, 28)
-
-    # A shallow vestibular recess and the two small anatomical landmarks below
-    # the clitoral hood; represented as low-relief forms for a neutral study.
-    ellipsoid("urethral_meatus_detail", (0.0, -0.109, -0.132),
-              (0.0028, 0.0018, 0.0022), tissue, 24, 16)
-    ellipsoid("vaginal_introitus_contour", (0.0, -0.106, -0.154),
-              (0.008, 0.003, 0.011), tissue, 40, 28)
-
-    # Fine inguinal transitions help the abdominal wall read as a pelvis,
-    # instead of two isolated hip spheres.
-    for side, label in ((1, "L"), (-1, "R")):
-        fold_curve("inguinal_crease_" + label, [
-            (side * 0.035, -0.063, -0.030),
-            (side * 0.078, -0.064, -0.067),
-            (side * 0.125, -0.050, -0.094),
-        ], 0.0015, skin)
-
+    # Preserve the source's native transforms, UVs, vertex groups and armature modifier.
+    # Its pelvis is around Z=0.83 m in Blender; figures.js frames that region in the browser.
     return body
