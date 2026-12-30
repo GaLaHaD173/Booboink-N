@@ -44,6 +44,36 @@ jobs:
               info = z.getinfo(n)
               print(f"ASSET {n} {info.file_size} bytes")
           PY
+      - name: Inspect imported lower-front rig and texture layout
+        run: |
+          set -euo pipefail
+          cat > /tmp/inspect_lower_front.py <<'PY'
+          import bpy, json
+          from pathlib import Path
+          src = Path("model/assets/base-female.glb")
+          if not src.is_file():
+              raise SystemExit(f"Missing source model: {src}")
+          bpy.ops.import_scene.gltf(filepath=str(src))
+          report = {"objects": [], "armatures": [], "images": []}
+          for ob in bpy.context.scene.objects:
+              if ob.type == "MESH":
+                  report["objects"].append({
+                      "name": ob.name,
+                      "vertices": len(ob.data.vertices),
+                      "polygons": len(ob.data.polygons),
+                      "uv_layers": [uv.name for uv in ob.data.uv_layers],
+                      "materials": [m.name if m else None for m in ob.data.materials],
+                      "dimensions": list(ob.dimensions),
+                      "armature_modifiers": [m.object.name for m in ob.modifiers if m.type == "ARMATURE" and m.object]
+                  })
+              elif ob.type == "ARMATURE":
+                  report["armatures"].append({"name": ob.name, "bones": len(ob.data.bones),
+                                              "bone_names": [b.name for b in ob.data.bones]})
+          for image in bpy.data.images:
+              report["images"].append({"name": image.name, "size": list(image.size), "source": image.source})
+          print("LOWER_FRONT_SOURCE_REPORT=" + json.dumps(report))
+          PY
+          blender -b --factory-startup -P /tmp/inspect_lower_front.py
       - name: Install Blender
         uses: bradyajohnston/setup-blender@v5
         with:
