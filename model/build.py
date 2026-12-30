@@ -317,7 +317,8 @@ def main():
     WEB.mkdir(exist_ok=True)
     figures = (("booboink", OUT, lambda: assemble_bust(args.step), {}),
                ("booty", OUT / "booty", assemble_booty,
-                {"target": booty.STILL_TARGET, "lens": booty.STILL_LENS_MM}))
+                {"target": booty.STILL_TARGET, "lens": booty.STILL_LENS_MM}),
+               ("lower-front", OUT / "lower-front", assemble_lower_front, {}))
     for name, folder, assemble, framing in figures:
         folder.mkdir(exist_ok=True)
         bpy.ops.wm.read_factory_settings(use_empty=True)
