@@ -61,20 +61,28 @@ jobs:
           report = {"objects": [], "armatures": [], "images": []}
           for ob in bpy.context.scene.objects:
               if ob.type == "MESH":
+                  world = [ob.matrix_world @ v.co for v in ob.data.vertices]
                   report["objects"].append({
-                      "name": ob.name,
-                      "vertices": len(ob.data.vertices),
-                      "polygons": len(ob.data.polygons),
+                      "name": ob.name, "vertices": len(ob.data.vertices), "polygons": len(ob.data.polygons),
                       "uv_layers": [uv.name for uv in ob.data.uv_layers],
                       "materials": [m.name if m else None for m in ob.data.materials],
-                      "dimensions": list(ob.dimensions),
-                      "armature_modifiers": [m.object.name for m in ob.modifiers if m.type == "ARMATURE" and m.object]
+                      "dimensions": list(ob.dimensions), "location": list(ob.location),
+                      "rotation": list(ob.rotation_euler),
+                      "bounds_min": [min(v[i] for v in world) for i in range(3)],
+                      "bounds_max": [max(v[i] for v in world) for i in range(3)],
+                      "armature_modifiers": [m.object.name for m in ob.modifiers if m.type == "ARMATURE" and m.object],
+                      "vertex_groups": [g.name for g in ob.vertex_groups]
                   })
               elif ob.type == "ARMATURE":
                   report["armatures"].append({"name": ob.name, "bones": len(ob.data.bones),
-                                              "bone_names": [b.name for b in ob.data.bones]})
+                      "bone_names": [b.name for b in ob.data.bones],
+                      "bounds": [[list(b.head_local), list(b.tail_local)] for b in ob.data.bones
+                                 if any(k in b.name.lower() for k in ("pelvis", "spine", "upperleg"))]})
+          ref = bpy.data.images.load("model/assets/lower-front-reference.jpg", check_existing=False)
+          report["reference_image"] = {"size": list(ref.size), "filepath": ref.filepath}
           for image in bpy.data.images:
-              report["images"].append({"name": image.name, "size": list(image.size), "source": image.source})
+              if image != ref:
+                  report["images"].append({"name": image.name, "size": list(image.size), "source": image.source})
           print("LOWER_FRONT_SOURCE_REPORT=" + json.dumps(report))
           PY
           blender -b --factory-startup -P /tmp/inspect_lower_front.py
