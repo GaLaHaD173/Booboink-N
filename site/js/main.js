@@ -37,10 +37,9 @@ function showImpact(x, y) {
   void impact.offsetWidth;
   impact.classList.add("active");
   clearTimeout(impactTimer);
-  impactTimer = setTimeout(() => impact.classList.remove("active"), 5100);
+  impactTimer = setTimeout(() => impact.classList.remove("active"), 7800);
 }
 renderer.domElement.addEventListener("pointerdown", (e) => showImpact(e.clientX, e.clientY));
-renderer.domElement.addEventListener("pointerup", (e) => showImpact(e.clientX, e.clientY));
 rednessButton.addEventListener("click", () => {
   rednessEnabled = !rednessEnabled;
   rednessButton.textContent = `Redness: ${rednessEnabled ? "On" : "Off"}`;
