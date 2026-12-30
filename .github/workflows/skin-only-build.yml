@@ -39,7 +39,7 @@ jobs:
           import hashlib, pathlib, re
           p = pathlib.Path("site/js/figures.js")
           s = p.read_text()
-          for name in ("booboink", "booty"):
+          for name in ("booboink", "booty", "lower-front"):
               digest = hashlib.sha256(pathlib.Path(f"site/{name}.glb").read_bytes()).hexdigest()[:8]
               s = re.sub(rf'file: "({name}\.glb)\?v=[0-9a-f]+"', rf'file: "\1?v={digest}"', s)
           p.write_text(s)
@@ -48,7 +48,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+users.noreply.github.com"
-          git add site/booboink.glb site/booty.glb site/js/figures.js
+          git add site/booboink.glb site/booty.glb site/lower-front.glb site/js/figures.js
           git diff --cached --quiet || git commit -m "Build skin-only 3D models"
           git push
       - name: Package complete project after model regeneration
