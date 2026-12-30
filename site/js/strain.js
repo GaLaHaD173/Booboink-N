@@ -9,6 +9,14 @@ const STEEP = 0.9, FLAT_AREA = 1e-12;
 export function strainGeometry(geometry) {
   const { position, normal, skinIndex, skinWeight } = geometry.attributes;
   const count = position.count;
+  // Static figures have no deforming bones. Supply zero strain data so Stress remains
+  // available without attempting to read absent skin weights or an index buffer.
+  if (!skinIndex || !skinWeight || !geometry.index) {
+    const result = geometry.clone();
+    result.setAttribute("slopeX", new THREE.BufferAttribute(new Float32Array(count * CHANNELS), CHANNELS));
+    result.setAttribute("slopeY", new THREE.BufferAttribute(new Float32Array(count * CHANNELS), CHANNELS));
+    return result;
+  }
   const index = geometry.index.array;
   const weights = new Float32Array(count * CHANNELS);
   const areas = new Float32Array(count);
@@ -23,7 +31,6 @@ export function strainGeometry(geometry) {
   }
   for (let k = 0; k < CHANNELS; k++) {
     sum.fill(0);
-    // Area weighting keeps narrow triangles along the trim from dominating the average.
     for (let i = 0; i < index.length; i += 3) {
       const u = index[i], v = index[i + 1], w = index[i + 2];
       a.fromBufferAttribute(position, u);
@@ -54,7 +61,6 @@ export function strainGeometry(geometry) {
       y[CHANNELS * i + k] = ac.dot(slope);
     }
   }
-  // Give the new attributes their own vertex array, sharing Studio's index and vertex buffers.
   const result = new THREE.BufferGeometry().setIndex(geometry.index);
   result.attributes = { ...geometry.attributes };
   result.setAttribute("slopeX", new THREE.BufferAttribute(x, CHANNELS));
