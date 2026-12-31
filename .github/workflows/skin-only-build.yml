@@ -108,11 +108,31 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
+          import json, struct
           for name in ("booboink", "booty", "lower-front"):
               p = Path(f"site/{name}.glb")
               data = p.read_bytes()
               if len(data) < 20 or data[:4] != b"glTF":
                   raise SystemExit(f"Invalid or missing GLB: {p}")
+              if name == "lower-front":
+                  offset, doc = 12, None
+                  while offset < len(data):
+                      size, kind = struct.unpack_from("<I4s", data, offset)
+                      offset += 8
+                      chunk = data[offset:offset + size]
+                      offset += size
+                      if kind == b"JSON":
+                          doc = json.loads(chunk)
+                          break
+                  if not doc or not doc.get("skins") or len(doc["skins"][0].get("joints", [])) < 100:
+                      raise SystemExit("Lower-front GLB is missing its rigged skeleton")
+                  if not doc.get("images") or not doc.get("textures"):
+                      raise SystemExit("Lower-front GLB is missing its baked skin image texture")
+                  materials = doc.get("materials", [])
+                  if not any(m.get("pbrMetallicRoughness", {}).get("baseColorTexture") for m in materials):
+                      raise SystemExit("Lower-front GLB material does not use its baked base-colour texture")
+                  if len(data) < 2_000_000:
+                      raise SystemExit("Lower-front GLB is unexpectedly small; refusing stale or incomplete output")
               print(f"Validated {p}: {len(data):,} bytes")
           PY
           for file in site/js/figures.js site/js/main.js site/js/modes.js site/js/shaders.js site/js/strain.js; do
