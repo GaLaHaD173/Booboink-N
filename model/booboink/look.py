@@ -120,6 +120,15 @@ def fabric():
     return m
 
 
+
+def pubic_hair_material():
+    """A subtle matte brown material for the optional anatomical hair fibres."""
+    m, nt, bsdf = _principled("pubic_hair")
+    bsdf.inputs["Base Color"].default_value = _linear((0.16, 0.075, 0.042))
+    bsdf.inputs["Roughness"].default_value = 0.88
+    return m
+
+
 def _aim(ob, target):
     """Turn an object so that it looks at the target."""
     ob.rotation_euler = (Vector(target) - ob.location).to_track_quat("-Z", "Y").to_euler()
