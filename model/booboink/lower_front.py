@@ -187,6 +187,77 @@ def sculpt_lower_front_surface(body):
         polygon.use_smooth = True
 
 
+
+def add_matching_bottoms(body, armature):
+    """Build a modest fitted brief panel from the body's own front polygons and bind it to the rig."""
+    import math
+
+    selected = []
+    for poly in body.data.polygons:
+        centre = poly.center
+        # Front-facing pelvis and hip region only. The tapered outline makes a simple brief.
+        if poly.normal.y > -0.12 or not (0.665 <= centre.z <= 0.835):
+            continue
+        t = max(0.0, min(1.0, (centre.z - 0.665) / 0.170))
+        half_width = 0.040 + 0.112 * (t ** 0.82)
+        if abs(centre.x) <= half_width:
+            selected.append(poly)
+    if len(selected) < 20:
+        raise RuntimeError(f"Could not construct fitted lower-front garment: only {len(selected)} faces")
+
+    used = sorted({index for poly in selected for index in poly.vertices})
+    remap = {old: new for new, old in enumerate(used)}
+    verts = [body.data.vertices[index].co.copy() for index in used]
+    faces = [[remap[index] for index in poly.vertices] for poly in selected]
+    # Lift the panel slightly off the skin to avoid z-fighting.
+    for i, old in enumerate(used):
+        normal = body.data.vertices[old].normal
+        verts[i] += normal * 0.0018
+
+    styles = (
+        ("red", (0.48, 0.012, 0.035, 1.0), 0.30, 0.42),
+        ("black", (0.012, 0.010, 0.016, 1.0), 0.48, 0.28),
+        ("teal", (0.008, 0.24, 0.22, 1.0), 0.34, 0.38),
+        ("pink", (0.96, 0.55, 0.66, 1.0), 0.62, 0.20),
+        ("lavender", (0.69, 0.61, 0.82, 1.0), 0.68, 0.18),
+        ("christmas", (0.68, 0.018, 0.045, 1.0), 0.22, 0.62),
+        ("original_christmas", (0.34, 0.006, 0.022, 1.0), 0.84, 0.12),
+    )
+    for name, colour, roughness, sheen in styles:
+        mesh = bpy.data.meshes.new("panty_" + name + "_mesh")
+        mesh.from_pydata(verts, [], faces)
+        mesh.materials.clear()
+        material = bpy.data.materials.new("panty_" + name + "_fabric")
+        material.diffuse_color = colour
+        material.use_nodes = True
+        bsdf = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+        bsdf.inputs["Base Color"].default_value = colour
+        bsdf.inputs["Roughness"].default_value = roughness
+        if "Sheen Weight" in bsdf.inputs:
+            bsdf.inputs["Sheen Weight"].default_value = sheen
+        mesh.materials.append(material)
+        mesh.update()
+        obj = bpy.data.objects.new("panty_" + name, mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        for polygon in mesh.polygons:
+            polygon.use_smooth = True
+        for source_group in body.vertex_groups:
+            group = obj.vertex_groups.new(name=source_group.name)
+            for new_index, old_index in enumerate(used):
+                try:
+                    weight = source_group.weight(old_index)
+                except RuntimeError:
+                    continue
+                if weight > 1e-5:
+                    group.add([new_index], weight, "REPLACE")
+        obj.parent = body.parent
+        modifier = obj.modifiers.new("lower garment rig", "ARMATURE")
+        modifier.object = armature
+        solid = obj.modifiers.new("fabric thickness", "SOLIDIFY")
+        solid.thickness = 0.0012
+        solid.offset = -0.25
+
+
 def assemble():
     """Import the supplied full-body rig and use its UV-mapped skin as the lower-front figure.
 
@@ -230,5 +301,6 @@ def assemble():
     sculpt_lower_front_surface(body)
     # Preserve the native skeleton and add paired secondary-motion bones.
     add_jiggle_rig(body, armature)
+    add_matching_bottoms(body, armature)
     # Its pelvis is around Z=0.83 m in Blender; figures.js frames that region in the browser.
     return body
