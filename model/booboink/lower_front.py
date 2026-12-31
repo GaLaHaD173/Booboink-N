@@ -141,38 +141,47 @@ def add_jiggle_rig(body, armature):
 
 
 def sculpt_lower_front_surface(body):
-    """Give the pelvis and proximal thighs fuller volume with soft clinical surface contours."""
+    """Create a fuller, softer lower-body silhouette with clear non-graphic surface landmarks."""
     import math
 
     for vertex in body.data.vertices:
         x, y, z = vertex.co
-        # Broad volume changes taper smoothly into the waist and mid-thigh.
-        pelvis = math.exp(-((z - 0.755) / 0.185) ** 4)
-        thigh = math.exp(-((z - 0.625) / 0.145) ** 4)
-        vertex.co.x *= 1.0 + 0.135 * pelvis + 0.075 * thigh
 
-        # Add gentle forward fullness to the lower abdomen and pubic mound.
-        front = max(0.0, min(1.0, (-y - 0.005) / 0.085))
-        mound = math.exp(-(x / 0.092) ** 2) * math.exp(-((z - 0.735) / 0.075) ** 2)
-        lower_belly = math.exp(-(x / 0.155) ** 4) * math.exp(-((z - 0.835) / 0.13) ** 4)
-        vertex.co.y -= front * (0.010 * pelvis + 0.008 * mound + 0.004 * lower_belly)
+        # The source rig's pelvis is centred near Z=.82 m and the hip joints near
+        # X=+/-.09 m. Broaden the pelvic bowl and upper thighs with smooth falloffs.
+        pelvis = math.exp(-((z - 0.765) / 0.185) ** 4)
+        hip_band = math.exp(-((z - 0.755) / 0.125) ** 4)
+        upper_thigh = math.exp(-((z - 0.625) / 0.155) ** 4)
+        vertex.co.x *= 1.0 + 0.205 * pelvis + 0.055 * hip_band + 0.125 * upper_thigh
 
-        # Subtle paired relief and shallow central transition, blended into the skin.
-        # These are low-amplitude shape cues, not separate intersecting primitives.
-        if y < -0.025:
-            band = math.exp(-((z - 0.715) / 0.078) ** 4)
-            left = math.exp(-((x - 0.026) / 0.020) ** 2)
-            right = math.exp(-((x + 0.026) / 0.020) ** 2)
-            centre = math.exp(-(x / 0.010) ** 2)
-            vertex.co.y -= 0.0055 * band * (left + right)
-            vertex.co.y += 0.0028 * band * centre
+        # Increase soft forward volume through the lower abdomen and pelvic mound.
+        front = max(0.0, min(1.0, (-y - 0.015) / 0.105))
+        central_fullness = math.exp(-(x / 0.105) ** 2) * math.exp(-((z - 0.755) / 0.105) ** 4)
+        lower_abdomen = math.exp(-(x / 0.175) ** 4) * math.exp(-((z - 0.855) / 0.135) ** 4)
+        vertex.co.y -= front * (0.016 * pelvis + 0.012 * central_fullness + 0.006 * lower_abdomen)
 
-            # Soft inguinal transitions from the lower abdomen toward each inner thigh.
-            for side in (-1.0, 1.0):
-                crease_x = side * (0.050 + 0.10 * max(0.0, 0.72 - z))
-                crease = math.exp(-((x - crease_x) / 0.018) ** 2)
-                crease *= math.exp(-((z - 0.685) / 0.055) ** 2)
-                vertex.co.y += 0.0018 * crease
+        # Rounded lateral hip pads blend into the upper thighs rather than forming
+        # separate intersecting objects or hard-edged seams.
+        for side in (-1.0, 1.0):
+            hip_pad = math.exp(-((x - side * 0.145) / 0.070) ** 2)
+            hip_pad *= math.exp(-((z - 0.735) / 0.115) ** 4)
+            vertex.co.x += side * 0.008 * hip_pad
+            if y < -0.035:
+                # A shallow, broad inguinal contour helps define the transition
+                # between the lower abdomen and each inner thigh.
+                fold_x = side * (0.075 + 0.075 * max(0.0, 0.72 - z))
+                fold = math.exp(-((x - fold_x) / 0.024) ** 2)
+                fold *= math.exp(-((z - 0.690) / 0.060) ** 4)
+                vertex.co.y += 0.0032 * fold
+
+        # Soft paired lower-pelvic relief and a restrained midline transition.
+        if y < -0.035:
+            band = math.exp(-((z - 0.725) / 0.085) ** 4)
+            left = math.exp(-((x - 0.032) / 0.026) ** 2)
+            right = math.exp(-((x + 0.032) / 0.026) ** 2)
+            centre = math.exp(-(x / 0.013) ** 2)
+            vertex.co.y -= 0.0075 * band * (left + right)
+            vertex.co.y += 0.0035 * band * centre
 
     body.data.update()
     for polygon in body.data.polygons:
