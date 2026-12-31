@@ -67,7 +67,7 @@ hairToggle.addEventListener("click", () => {
 });
 braStyle.addEventListener("change", () => {
   braChoice = braStyle.value;
-  bottomsChoice = braChoice;
+  bottomsChoice = ({red:"red_string",black:"black_string",teal:"green_string",pink:"yellow_floral",lavender:"lavender_floral",christmas:"red_string",original_christmas:"red_string"})[braChoice] || "red_string";
   applyBra();
 });
 renderer.domElement.addEventListener("pointerdown", (e) => {
