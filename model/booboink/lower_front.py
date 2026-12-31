@@ -92,7 +92,7 @@ def add_jiggle_rig(body, armature):
     """Add paired secondary-motion bones and blend their weights into the source skin."""
     from mathutils import Vector
 
-    centres = (Vector((0.052, -0.055, 0.785)), Vector((-0.052, -0.055, 0.785)))
+    centres = (Vector((0.052, -0.115, 0.785)), Vector((-0.052, -0.115, 0.785)))
     bpy.context.view_layer.objects.active = armature
     bpy.ops.object.mode_set(mode="EDIT")
     root = armature.data.edit_bones.new("lower_jiggle_root")
@@ -115,9 +115,10 @@ def add_jiggle_rig(body, armature):
         p = vertex.co
         weights = []
         for side in (1.0, -1.0):
-            dx = (p.x - side * 0.052) / 0.075
-            dz = (p.z - 0.785) / 0.105
-            dy = (p.y + 0.055) / 0.085
+            dx = (p.x - side * 0.052) / 0.090
+            dz = (p.z - 0.785) / 0.135
+            # Reach the front skin surface as well as the deeper pelvic vertices.
+            dy = (p.y + 0.115) / 0.155
             weights.append(max(0.0, 1.0 - dx*dx - dz*dz - dy*dy) ** 1.5 * 0.42)
         total = min(0.48, sum(weights))
         if total <= 1e-5:
