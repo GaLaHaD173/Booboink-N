@@ -111,16 +111,11 @@ def assemble():
         if obj not in keep:
             bpy.data.objects.remove(obj, do_unlink=True)
 
-    # The source rig faces Blender -Y, while the browser's portrait camera looks
-    # down +Z. Rotate mesh and armature together so the anatomical front faces the camera.
-    from math import radians
-    body.rotation_euler.x = radians(-90.0)
-    armature.rotation_euler.x = radians(-90.0)
-
     body.name = "body"
     body.data.name = "lower_front_rigged_skin"
     body.data.materials.clear()
-    body.data.materials.append(look.skin())
+    reference = Path(__file__).resolve().parents[1] / "assets" / "lower-front-reference.jpg"
+    body.data.materials.append(look.lower_front_skin(reference))
     for polygon in body.data.polygons:
         polygon.use_smooth = True
 
