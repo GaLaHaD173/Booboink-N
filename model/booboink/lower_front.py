@@ -189,52 +189,47 @@ def sculpt_lower_front_surface(body):
 
 
 def add_matching_bottoms(body, armature):
-    """Build a modest fitted brief panel from the body's own front polygons and bind it to the rig."""
-    import math
-
-    selected = []
-    for poly in body.data.polygons:
-        centre = poly.center
-        # Front-facing pelvis and hip region only. The tapered outline makes a simple brief.
-        if not (0.655 <= centre.z <= 0.835):
-            continue
-        t = max(0.0, min(1.0, (centre.z - 0.665) / 0.170))
-        half_width = 0.046 + 0.112 * (t ** 0.82)
-        if abs(centre.x) <= half_width:
-            selected.append(poly)
-    if len(selected) < 20:
-        raise RuntimeError(f"Could not construct fitted lower-front garment: only {len(selected)} faces")
-
-    used = sorted({index for poly in selected for index in poly.vertices})
-    remap = {old: new for new, old in enumerate(used)}
-    verts = [body.data.vertices[index].co.copy() for index in used]
-    faces = [[remap[index] for index in poly.vertices] for poly in selected]
-    # Lift the panel slightly off the skin to avoid z-fighting.
-    for i, old in enumerate(used):
-        normal = body.data.vertices[old].normal
-        verts[i] += normal * 0.0018
-
+    """Create clean front-only bikini panels in five cuts, with no back-face triangles."""
     styles = (
-        ("red", (0.48, 0.012, 0.035, 1.0), 0.30, 0.42),
-        ("black", (0.012, 0.010, 0.016, 1.0), 0.48, 0.28),
-        ("teal", (0.008, 0.24, 0.22, 1.0), 0.34, 0.38),
-        ("pink", (0.96, 0.55, 0.66, 1.0), 0.62, 0.20),
-        ("lavender", (0.69, 0.61, 0.82, 1.0), 0.68, 0.18),
-        ("christmas", (0.68, 0.018, 0.045, 1.0), 0.22, 0.62),
-        ("original_christmas", (0.34, 0.006, 0.022, 1.0), 0.84, 0.12),
+        ("red_string", (0.62, 0.012, 0.045, 1.0), "string"),
+        ("green_string", (0.012, 0.25, 0.105, 1.0), "string"),
+        ("black_string", (0.012, 0.012, 0.018, 1.0), "string"),
+        ("yellow_floral", (0.91, 0.72, 0.28, 1.0), "brief"),
+        ("lavender_floral", (0.62, 0.48, 0.82, 1.0), "brief"),
     )
-    for name, colour, roughness, sheen in styles:
+    for name, colour, cut in styles:
+        selected = []
+        for poly in body.data.polygons:
+            centre = poly.center
+            if centre.y > -0.045 or poly.normal.y > -0.12:
+                continue
+            if not (0.655 <= centre.z <= 0.835):
+                continue
+            t = max(0.0, min(1.0, (centre.z - 0.655) / 0.180))
+            if cut == "string":
+                half_width = 0.025 + 0.095 * (t ** 1.18)
+            else:
+                half_width = 0.050 + 0.125 * (t ** 0.92)
+            if abs(centre.x) <= half_width:
+                selected.append(poly)
+        if len(selected) < 20:
+            raise RuntimeError(f"Could not construct front-facing {name} garment: {len(selected)} faces")
+        used = sorted({index for poly in selected for index in poly.vertices})
+        remap = {old: new for new, old in enumerate(used)}
+        verts = [body.data.vertices[index].co.copy() for index in used]
+        faces = [[remap[index] for index in poly.vertices] for poly in selected]
+        for i, old in enumerate(used):
+            verts[i] += body.data.vertices[old].normal * 0.0024
         mesh = bpy.data.meshes.new("panty_" + name + "_mesh")
         mesh.from_pydata(verts, [], faces)
-        mesh.materials.clear()
         material = bpy.data.materials.new("panty_" + name + "_fabric")
         material.diffuse_color = colour
         material.use_nodes = True
         bsdf = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
         bsdf.inputs["Base Color"].default_value = colour
-        bsdf.inputs["Roughness"].default_value = roughness
+        bsdf.inputs["Roughness"].default_value = 0.58 if cut == "brief" else 0.42
         if "Sheen Weight" in bsdf.inputs:
-            bsdf.inputs["Sheen Weight"].default_value = sheen
+            bsdf.inputs["Sheen Weight"].default_value = 0.30
         mesh.materials.append(material)
         mesh.update()
         obj = bpy.data.objects.new("panty_" + name, mesh)
@@ -251,54 +246,53 @@ def add_matching_bottoms(body, armature):
                 if weight > 1e-5:
                     group.add([new_index], weight, "REPLACE")
         obj.parent = body.parent
-        modifier = obj.modifiers.new("lower garment rig", "ARMATURE")
+        modifier = obj.modifiers.new("bikini rig", "ARMATURE")
         modifier.object = armature
         solid = obj.modifiers.new("fabric thickness", "SOLIDIFY")
-        solid.thickness = 0.0012
-        solid.offset = -0.25
-
+        solid.thickness = 0.0018
+        solid.offset = -0.15
 
 
 def add_pubic_hair(body, armature):
-    """Add a visible, short fibre patch to the front pelvic skin and bind it to the body rig."""
+    """Build a compact, centred, connected-looking patch of short hair cards."""
     import random
     from mathutils import Vector
 
     rng = random.Random(7319)
-    roots = [
-        v for v in body.data.vertices
-        if abs(v.co.x) < 0.078
-        and 0.700 < v.co.z < 0.815
-        and v.co.y < -0.025
-        and v.normal.y < -0.12
-    ]
-    if len(roots) < 8:
-        raise RuntimeError(f"Too few front-pelvis vertices for hair: {len(roots)}")
-    # Keep a deterministic, evenly distributed subset while retaining the natural irregularity.
-    roots.sort(key=lambda v: (v.co.x, v.co.z, v.co.y))
-    stride = max(1, len(roots) // 420)
-    roots = roots[::stride][:420]
+    roots = []
+    for vertex in body.data.vertices:
+        x, y, z = vertex.co
+        # A centred tapered/heart-shaped patch directly above the external anatomy.
+        if y >= -0.045 or not (0.735 < z < 0.805):
+            continue
+        half_width = 0.018 + 0.030 * ((0.805 - z) / 0.070)
+        if abs(x) <= half_width and vertex.normal.y < -0.12:
+            roots.append(vertex)
+    if len(roots) < 12:
+        raise RuntimeError(f"Too few centred front-pelvis hair roots: {len(roots)}")
+    roots.sort(key=lambda v: (v.co.z, v.co.x, v.co.y))
+    stride = max(1, len(roots) // 1100)
+    roots = roots[::stride][:1100]
     verts, faces, source_ids = [], [], []
     for root in roots:
         p = root.co.copy()
         n = root.normal.normalized()
-        length = rng.uniform(0.010, 0.019)
-        width = rng.uniform(0.00055, 0.00095)
-        direction = Vector((rng.uniform(-0.45, 0.45), rng.uniform(-0.10, 0.10), 1.0)).normalized()
+        length = rng.uniform(0.008, 0.015)
+        width = rng.uniform(0.00075, 0.00135)
+        direction = Vector((rng.uniform(-0.30, 0.30), rng.uniform(-0.05, 0.05), 1.0)).normalized()
         side = n.cross(direction)
         if side.length < 1e-6:
             side = Vector((1.0, 0.0, 0.0))
         side.normalize()
         base = len(verts)
-        verts.extend((p - side * width, p + side * width, p + direction * length + n * 0.0008))
+        verts.extend((p - side * width, p + side * width, p + direction * length + n * 0.0012))
         faces.append((base, base + 1, base + 2))
         source_ids.extend((root.index, root.index, root.index))
-
-    mesh = bpy.data.meshes.new("pubic_hair_fibres_mesh")
+    mesh = bpy.data.meshes.new("pubic_hair_centred_patch_mesh")
     mesh.from_pydata(verts, [], faces)
     mesh.materials.append(look.pubic_hair_material())
     mesh.update()
-    obj = bpy.data.objects.new("pubic_hair_natural", mesh)
+    obj = bpy.data.objects.new("pubic_hair_centred_patch", mesh)
     bpy.context.scene.collection.objects.link(obj)
     for polygon in mesh.polygons:
         polygon.use_smooth = True
