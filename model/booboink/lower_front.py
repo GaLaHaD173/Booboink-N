@@ -254,62 +254,69 @@ def add_matching_bottoms(body, armature):
 
 
 def add_pubic_hair(body, armature):
-    """Build a compact, centred, connected-looking patch of short hair cards."""
+    """Export four selectable, rig-bound hair silhouettes, centred on the upper pelvic skin."""
     import random
     from mathutils import Vector
 
-    rng = random.Random(7319)
-    roots = []
-    for vertex in body.data.vertices:
-        x, y, z = vertex.co
-        # A centred tapered/heart-shaped patch directly above the external anatomy.
-        if y >= -0.045 or not (0.735 < z < 0.805):
-            continue
-        half_width = 0.018 + 0.030 * ((0.805 - z) / 0.070)
-        if abs(x) <= half_width and vertex.normal.y < -0.12:
-            roots.append(vertex)
-    if len(roots) < 12:
-        raise RuntimeError(f"Too few centred front-pelvis hair roots: {len(roots)}")
-    roots.sort(key=lambda v: (v.co.z, v.co.x, v.co.y))
-    stride = max(1, len(roots) // 1100)
-    roots = roots[::stride][:1100]
-    verts, faces, source_ids = [], [], []
-    for root in roots:
-        p = root.co.copy()
-        n = root.normal.normalized()
-        length = rng.uniform(0.008, 0.015)
-        width = rng.uniform(0.00075, 0.00135)
-        direction = Vector((rng.uniform(-0.30, 0.30), rng.uniform(-0.05, 0.05), 1.0)).normalized()
-        side = n.cross(direction)
-        if side.length < 1e-6:
-            side = Vector((1.0, 0.0, 0.0))
-        side.normalize()
-        base = len(verts)
-        verts.extend((p - side * width, p + side * width, p + direction * length + n * 0.0012))
-        faces.append((base, base + 1, base + 2))
-        source_ids.extend((root.index, root.index, root.index))
-    mesh = bpy.data.meshes.new("pubic_hair_centred_patch_mesh")
-    mesh.from_pydata(verts, [], faces)
-    mesh.materials.append(look.pubic_hair_material())
-    mesh.update()
-    obj = bpy.data.objects.new("pubic_hair_centred_patch", mesh)
-    bpy.context.scene.collection.objects.link(obj)
-    for polygon in mesh.polygons:
-        polygon.use_smooth = True
-    for source_group in body.vertex_groups:
-        group = obj.vertex_groups.new(name=source_group.name)
-        for i, source_id in enumerate(source_ids):
-            try:
-                weight = source_group.weight(source_id)
-            except RuntimeError:
+    styles = (
+        ("small", 0.020, 0.008, 0.012, 260),
+        ("medium", 0.030, 0.009, 0.014, 520),
+        ("full", 0.043, 0.010, 0.016, 900),
+        ("vertical", 0.016, 0.011, 0.018, 420),
+    )
+    for style, max_width, min_length, max_length, target_count in styles:
+        rng = random.Random(7319 + len(style))
+        roots = []
+        for vertex in body.data.vertices:
+            x, y, z = vertex.co
+            if y >= -0.045 or not (0.735 < z < 0.805):
                 continue
-            if weight > 1e-6:
-                group.add([i], weight, "REPLACE")
-    modifier = obj.modifiers.new("pubic hair rig", "ARMATURE")
-    modifier.object = armature
-    obj.parent = body.parent
-    return obj
-
+            t = (0.805 - z) / 0.070
+            half_width = 0.010 + max_width * (t ** (0.75 if style == "vertical" else 0.95))
+            if style == "vertical":
+                half_width *= 0.72 + 0.28 * t
+            if abs(x) <= half_width and vertex.normal.y < -0.12:
+                roots.append(vertex)
+        if len(roots) < 12:
+            raise RuntimeError(f"Too few centred hair roots for {style}: {len(roots)}")
+        roots.sort(key=lambda v: (v.co.z, v.co.x, v.co.y))
+        stride = max(1, len(roots) // target_count)
+        roots = roots[::stride][:target_count]
+        verts, faces, source_ids = [], [], []
+        for root in roots:
+            p = root.co.copy()
+            n = root.normal.normalized()
+            length = rng.uniform(min_length, max_length)
+            width = rng.uniform(0.00065, 0.00115)
+            direction = Vector((rng.uniform(-0.26, 0.26), rng.uniform(-0.04, 0.04), 1.0)).normalized()
+            side = n.cross(direction)
+            if side.length < 1e-6:
+                side = Vector((1.0, 0.0, 0.0))
+            side.normalize()
+            base = len(verts)
+            verts.extend((p - side * width, p + side * width, p + direction * length + n * 0.0010))
+            faces.append((base, base + 1, base + 2))
+            source_ids.extend((root.index, root.index, root.index))
+        mesh = bpy.data.meshes.new(f"pubic_hair_{style}_mesh")
+        mesh.from_pydata(verts, [], faces)
+        mesh.materials.append(look.pubic_hair_material())
+        mesh.update()
+        obj = bpy.data.objects.new(f"pubic_hair_{style}", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        for polygon in mesh.polygons:
+            polygon.use_smooth = True
+        for source_group in body.vertex_groups:
+            group = obj.vertex_groups.new(name=source_group.name)
+            for i, source_id in enumerate(source_ids):
+                try:
+                    weight = source_group.weight(source_id)
+                except RuntimeError:
+                    continue
+                if weight > 1e-6:
+                    group.add([i], weight, "REPLACE")
+        modifier = obj.modifiers.new("pubic hair rig", "ARMATURE")
+        modifier.object = armature
+        obj.parent = body.parent
 
 def assemble():
     """Import the supplied full-body rig and use its UV-mapped skin as the lower-front figure.
