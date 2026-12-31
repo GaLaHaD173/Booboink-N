@@ -139,6 +139,36 @@ def add_jiggle_rig(body, armature):
                 spring_groups[i + 2].add([vertex.index], weight * 0.22, "REPLACE")
 
 
+
+def sculpt_lower_front_surface(body):
+    """Add subtle, non-graphic pelvic fullness and anatomical surface definition to the rigged mesh."""
+    import math
+
+    # Work in the source mesh's local coordinates. Preserve topology, UVs and vertex groups.
+    for vertex in body.data.vertices:
+        x, y, z = vertex.co
+        # Smoothly fuller lower abdomen, pelvic bowl and proximal thighs.
+        pelvis = math.exp(-((z - 0.735) / 0.19) ** 4)
+        flank = min(1.0, abs(x) / 0.20)
+        vertex.co.x *= 1.0 + 0.085 * pelvis * (0.82 + 0.18 * flank)
+        front = max(0.0, min(1.0, (-y - 0.015) / 0.075))
+        vertex.co.y -= 0.006 * pelvis * front
+
+        # Soft paired surface relief and a shallow midline transition crease.
+        # The restrained amplitudes keep the result anatomical rather than graphic.
+        if y < -0.025:
+            z_band = math.exp(-((z - 0.705) / 0.070) ** 4)
+            left = math.exp(-((x - 0.024) / 0.018) ** 2)
+            right = math.exp(-((x + 0.024) / 0.018) ** 2)
+            midline = math.exp(-(x / 0.008) ** 2)
+            vertex.co.y -= 0.0032 * z_band * (left + right)
+            vertex.co.y += 0.0018 * z_band * midline
+
+    body.data.update()
+    for polygon in body.data.polygons:
+        polygon.use_smooth = True
+
+
 def assemble():
     """Import the supplied full-body rig and use its UV-mapped skin as the lower-front figure.
 
@@ -178,6 +208,8 @@ def assemble():
     for polygon in body.data.polygons:
         polygon.use_smooth = True
 
+    # Improve the lower-body silhouette and surface definition before adding secondary motion.
+    sculpt_lower_front_surface(body)
     # Preserve the native skeleton and add paired secondary-motion bones.
     add_jiggle_rig(body, armature)
     # Its pelvis is around Z=0.83 m in Blender; figures.js frames that region in the browser.
