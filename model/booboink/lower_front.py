@@ -282,7 +282,7 @@ def _panty_material(name, colour, cut):
 
 
 def add_pubic_hair(body, armature):
-    """Create dense centred hair patches, convert them to rigged mesh strands on the actual skin surface."""
+    """Paint selectable centred hair patches directly onto the skin as subtle colour decals."""
     import random
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
@@ -294,66 +294,72 @@ def add_pubic_hair(body, armature):
         source_tree.insert(vertex.co, vertex.index)
     source_tree.balance()
     styles = (
-        ("small", 180, 0.018, 0.009),
-        ("medium", 520, 0.034, 0.013),
-        ("full", 1100, 0.052, 0.018),
-        ("vertical", 430, 0.021, 0.025),
+        ("small", 0.018, 0.010, 0.48),
+        ("medium", 0.032, 0.018, 0.70),
+        ("full", 0.047, 0.025, 0.88),
+        ("vertical", 0.020, 0.030, 0.66),
     )
-    for style, count, half_width, max_length in styles:
-        rng = random.Random(9137 + count)
-        curve = bpy.data.curves.new("pubic_hair_" + style + "_curves", "CURVE")
-        curve.dimensions = "3D"
-        curve.resolution_u = 2
-        curve.bevel_depth = 0.00048 if style != "full" else 0.00056
-        curve.bevel_resolution = 2
-        for _ in range(count):
-            z = rng.uniform(0.758, 0.806)
-            taper = max(0.12, (0.810 - z) / 0.052)
-            x = rng.uniform(-half_width * taper, half_width * taper)
-            hit, normal, face_index, distance = bvh.ray_cast(
-                Vector((x, -1.0, z)), Vector((0.0, 1.0, 0.0)), 2.0
-            )
-            if hit is None:
-                continue
-            normal = normal.normalized()
-            length = rng.uniform(max_length * 0.45, max_length)
-            lean = rng.uniform(-0.28, 0.28)
-            lateral = Vector((lean * length, 0.0, length))
-            p0 = hit + normal * 0.0007
-            p1 = p0 + lateral * 0.48 + normal * 0.0008
-            p2 = p0 + lateral + normal * 0.0003
-            spline = curve.splines.new("BEZIER")
-            spline.bezier_points.add(2)
-            for point, co in zip(spline.bezier_points, (p0, p1, p2)):
-                point.co = co
-                point.handle_left_type = "AUTO"
-                point.handle_right_type = "AUTO"
-            spline.bezier_points[0].radius = 0.72
-            spline.bezier_points[1].radius = 1.0
-            spline.bezier_points[2].radius = 0.12
-        curve.materials.append(look.pubic_hair_material())
-        obj = bpy.data.objects.new("pubic_hair_" + style, curve)
+    for style, half_width, height, density in styles:
+        rng = random.Random(9137 + len(style))
+        rows, columns = 48, 48
+        verts, faces, colours, nearest = [], [], [], []
+        for row in range(rows + 1):
+            v = row / rows
+            z = 0.758 + height * v
+            taper = max(0.035, (1.0 - v) ** 0.62)
+            for col in range(columns + 1):
+                u = (col / columns) * 2.0 - 1.0
+                x = half_width * taper * u
+                hit, normal, face_index, distance = bvh.ray_cast(
+                    Vector((x, -1.0, z)), Vector((0.0, 1.0, 0.0)), 2.0
+                )
+                if hit is None:
+                    raise RuntimeError(f"Could not project painted hair patch {style} onto skin")
+                verts.append(tuple(hit + normal.normalized() * 0.0010))
+                _, source_index, _ = source_tree.find(hit)
+                nearest.append(source_index)
+                edge = max(0.0, 1.0 - abs(u) ** 1.7)
+                edge *= max(0.0, min(1.0, v * 8.0, (1.0 - v) * 7.0))
+                amount = density * edge * (0.82 + 0.18 * rng.random())
+                skin = (0.61, 0.37, 0.24)
+                pigment = (0.105, 0.045, 0.022)
+                colours.append(tuple(skin[k] * (1.0 - amount) + pigment[k] * amount for k in range(3)) + (1.0,))
+        for row in range(rows):
+            for col in range(columns):
+                a = row * (columns + 1) + col
+                faces.append((a, a + 1, a + columns + 2, a + columns + 1))
+        mesh = bpy.data.meshes.new("pubic_hair_" + style + "_paint_mesh")
+        mesh.from_pydata(verts, [], faces)
+        mesh.update()
+        attr_data = mesh.color_attributes.new(name="hair_paint", type="FLOAT_COLOR", domain="POINT").data
+        attr_data.foreach_set("color", [v for colour in colours for v in colour])
+        material = bpy.data.materials.new("pubic_hair_" + style + "_paint")
+        material.diffuse_color = (0.20, 0.09, 0.045, 1.0)
+        material.use_nodes = True
+        nodes, links = material.node_tree.nodes, material.node_tree.links
+        bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+        attr = nodes.new("ShaderNodeVertexColor")
+        attr.layer_name = "hair_paint"
+        links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = 0.92
+        mesh.materials.append(material)
+        obj = bpy.data.objects.new("pubic_hair_" + style, mesh)
         bpy.context.scene.collection.objects.link(obj)
-        bpy.context.view_layer.objects.active = obj
-        obj.select_set(True)
-        bpy.ops.object.convert(target="MESH")
-        obj = bpy.context.object
-        obj.name = "pubic_hair_" + style
-        # Transfer pelvis weights from the nearest source-skin vertex to every strand vertex.
+        for poly in mesh.polygons:
+            poly.use_smooth = True
         groups = [obj.vertex_groups.new(name=group.name) for group in body.vertex_groups]
-        for vertex in obj.data.vertices:
-            _, source_index, _ = source_tree.find(vertex.co)
+        for index, source_index in enumerate(nearest):
             for group_index, source_group in enumerate(body.vertex_groups):
                 try:
                     weight = source_group.weight(source_index)
                 except RuntimeError:
                     continue
                 if weight > 1e-6:
-                    groups[group_index].add([vertex.index], weight, "REPLACE")
-        modifier = obj.modifiers.new("pubic hair armature", "ARMATURE")
+                    groups[group_index].add([index], weight, "REPLACE")
+        modifier = obj.modifiers.new("paint patch follows body rig", "ARMATURE")
         modifier.object = armature
         obj.parent = body.parent
-        obj.select_set(False)
+
 
 
 def assemble():
