@@ -160,23 +160,37 @@ onJiggle(() => {
 });
 
 let last = performance.now();
+const reportedFrameErrors = new Set();
+function frameStep(name, action) {
+  try { action(); }
+  catch (error) {
+    if (!reportedFrameErrors.has(name)) {
+      reportedFrameErrors.add(name);
+      console.error("Frame step failed: " + name, error);
+      const hint = document.getElementById("hint");
+      hint.style.opacity = 1;
+      hint.textContent = name + " issue: " + (error?.message || String(error));
+    }
+  }
+}
 renderer.setAnimationLoop((now) => {
   const elapsed = Math.max(0, (now - last) / 1000), dt = Math.min(elapsed, MAX_FRAME_S);
   last = now;
-  shimmy(now / 1000, active, figure);
-  advance(dt);
-  advanceCloth(dt);
-  easeZoom(dt);
+  frameStep("body motion", () => shimmy(now / 1000, active, figure));
+  frameStep("jiggle physics", () => advance(dt));
+  frameStep("cloth", () => advanceCloth(dt));
+  frameStep("camera", () => easeZoom(dt));
   if (ornaments.parent && ornaments.visible) {
-    // Both the snow and the bell read posed vertices before the renderer runs.
-    active.updateMatrixWorld(true);
-    const strike = swingBell(dt);
-    if (strike) ringBell(strike);
-    fall(dt);
+    frameStep("snow and bell", () => {
+      active?.updateMatrixWorld(true);
+      const strike = swingBell(dt);
+      if (strike) ringBell(strike);
+      fall(dt);
+    });
   }
-  modes?.updateLook(elapsed);
-  updateWeather(dt, active, ornaments);
-  updateRedness(elapsed);
-  renderer.render(scene, camera);
+  frameStep("visual effects", () => modes?.updateLook(elapsed));
+  frameStep("weather", () => updateWeather(dt, active, ornaments));
+  frameStep("touch redness", () => updateRedness(elapsed));
+  frameStep("render", () => renderer.render(scene, camera));
   countFrame();
 });
