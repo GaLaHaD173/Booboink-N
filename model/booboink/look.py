@@ -262,6 +262,7 @@ def bake_base_color_to_uv(obj, material, resolution=2048):
         raise RuntimeError("Lower-front skin has no material output surface")
 
     source = base_link.from_socket
+    surface_source = surface_link.from_socket
     image = bpy.data.images.new(
         "lower_front_baked_basecolor", width=resolution, height=resolution,
         alpha=False, float_buffer=False
@@ -293,7 +294,7 @@ def bake_base_color_to_uv(obj, material, resolution=2048):
         bpy.ops.object.bake(type="EMIT")
     finally:
         nt.links.remove(next(link for link in nt.links if link.to_socket == surface_socket))
-        nt.links.new(surface_link.from_socket, surface_socket)
+        nt.links.new(surface_source, surface_socket)
         nt.nodes.remove(emission)
         scene.render.engine = previous_engine
         scene.render.bake.margin = previous_margin
