@@ -115,7 +115,9 @@ def assemble():
     body.data.name = "lower_front_rigged_skin"
     body.data.materials.clear()
     reference = Path(__file__).resolve().parents[1] / "assets" / "lower-front-reference.jpg"
-    body.data.materials.append(look.lower_front_skin(reference))
+    material = look.lower_front_skin(reference)
+    body.data.materials.append(material)
+    look.bake_base_color_to_uv(body, material, resolution=2048)
     for polygon in body.data.polygons:
         polygon.use_smooth = True
 
