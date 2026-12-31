@@ -196,10 +196,10 @@ def add_matching_bottoms(body, armature):
     for poly in body.data.polygons:
         centre = poly.center
         # Front-facing pelvis and hip region only. The tapered outline makes a simple brief.
-        if poly.normal.y > -0.12 or not (0.665 <= centre.z <= 0.835):
+        if not (0.655 <= centre.z <= 0.835):
             continue
         t = max(0.0, min(1.0, (centre.z - 0.665) / 0.170))
-        half_width = 0.040 + 0.112 * (t ** 0.82)
+        half_width = 0.046 + 0.112 * (t ** 0.82)
         if abs(centre.x) <= half_width:
             selected.append(poly)
     if len(selected) < 20:
@@ -258,6 +258,65 @@ def add_matching_bottoms(body, armature):
         solid.offset = -0.25
 
 
+
+def add_pubic_hair(body, armature):
+    """Add a visible, short fibre patch to the front pelvic skin and bind it to the body rig."""
+    import random
+    from mathutils import Vector
+
+    rng = random.Random(7319)
+    roots = [
+        v for v in body.data.vertices
+        if abs(v.co.x) < 0.078
+        and 0.700 < v.co.z < 0.815
+        and v.co.y < -0.025
+        and v.normal.y < -0.12
+    ]
+    if len(roots) < 8:
+        raise RuntimeError(f"Too few front-pelvis vertices for hair: {len(roots)}")
+    # Keep a deterministic, evenly distributed subset while retaining the natural irregularity.
+    roots.sort(key=lambda v: (v.co.x, v.co.z, v.co.y))
+    stride = max(1, len(roots) // 420)
+    roots = roots[::stride][:420]
+    verts, faces, source_ids = [], [], []
+    for root in roots:
+        p = root.co.copy()
+        n = root.normal.normalized()
+        length = rng.uniform(0.010, 0.019)
+        width = rng.uniform(0.00055, 0.00095)
+        direction = Vector((rng.uniform(-0.45, 0.45), rng.uniform(-0.10, 0.10), 1.0)).normalized()
+        side = n.cross(direction)
+        if side.length < 1e-6:
+            side = Vector((1.0, 0.0, 0.0))
+        side.normalize()
+        base = len(verts)
+        verts.extend((p - side * width, p + side * width, p + direction * length + n * 0.0008))
+        faces.append((base, base + 1, base + 2))
+        source_ids.extend((root.index, root.index, root.index))
+
+    mesh = bpy.data.meshes.new("pubic_hair_fibres_mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(look.pubic_hair_material())
+    mesh.update()
+    obj = bpy.data.objects.new("pubic_hair_natural", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+    for source_group in body.vertex_groups:
+        group = obj.vertex_groups.new(name=source_group.name)
+        for i, source_id in enumerate(source_ids):
+            try:
+                weight = source_group.weight(source_id)
+            except RuntimeError:
+                continue
+            if weight > 1e-6:
+                group.add([i], weight, "REPLACE")
+    modifier = obj.modifiers.new("pubic hair rig", "ARMATURE")
+    modifier.object = armature
+    obj.parent = body.parent
+    return obj
+
+
 def assemble():
     """Import the supplied full-body rig and use its UV-mapped skin as the lower-front figure.
 
@@ -302,5 +361,6 @@ def assemble():
     # Preserve the native skeleton and add paired secondary-motion bones.
     add_jiggle_rig(body, armature)
     add_matching_bottoms(body, armature)
+    add_pubic_hair(body, armature)
     # Its pelvis is around Z=0.83 m in Blender; figures.js frames that region in the browser.
     return body
