@@ -35,10 +35,10 @@ const braStyle = document.getElementById("bra-style");
 const hairToggle = document.getElementById("hair-toggle");
 const hairStyle = document.getElementById("hair-style");
 let hairEnabled = false;
-let hairChoice = "medium";
+let hairChoice = "medium-triangle";
 let braEnabled = false;
 let braChoice = "original_christmas";
-let bottomsChoice = "original_christmas";
+let bottomsChoice = "red";
 function applyBra(model = active) {
   if (!model) return;
   model.traverse((object) => {
@@ -73,7 +73,9 @@ hairToggle.addEventListener("click", () => {
 });
 braStyle.addEventListener("change", () => {
   braChoice = braStyle.value;
-  bottomsChoice = ({red:"red_string",black:"black_string",teal:"green_string",pink:"yellow_floral",lavender:"lavender_floral",christmas:"red_string",original_christmas:"red_string"})[braChoice] || "red_string";
+  // Lower-front GLB garment names are panty_<palette>; map directly to the matching generated mesh.
+  // The original velvet Christmas bra has no separate lower-front mesh, so pair it with the red bottom.
+  bottomsChoice = braChoice === "original_christmas" ? "red" : braChoice;
   applyBra();
 });
 renderer.domElement.addEventListener("pointerdown", (e) => {
