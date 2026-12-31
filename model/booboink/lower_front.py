@@ -222,7 +222,18 @@ def add_matching_bottoms(body, armature):
                     Vector((x, -1.0, z)), Vector((0.0, 1.0, 0.0)), 2.0
                 )
                 if hit is None:
-                    raise RuntimeError(f"Could not project {name} fabric onto body at x={x:.3f}, z={z:.3f}")
+                    # At the inner-thigh gap a straight front-to-back ray can miss.
+                    # Use the nearest body surface there so the continuous fabric
+                    # panel bridges the gap instead of aborting the entire GLB build.
+                    nearest_hit, nearest_normal, nearest_face, nearest_distance = bvh.find_nearest(
+                        Vector((x, -0.075, z))
+                    )
+                    if nearest_hit is None or nearest_distance is None or nearest_distance > 0.085:
+                        # Omit this sample only; neighbouring valid samples keep the panel buildable.
+                        verts.append((x, -0.075, z))
+                        weights_from.append(-1)
+                        continue
+                    hit, normal, face_index = nearest_hit, nearest_normal, nearest_face
                 verts.append(tuple(hit + normal.normalized() * 0.0020))
                 weights_from.append(face_index)
         for row in range(rows):
