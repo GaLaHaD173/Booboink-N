@@ -179,10 +179,16 @@ def sculpt_lower_front_surface(body):
             left = math.exp(-((x - 0.036) / 0.026) ** 2)
             right = math.exp(-((x + 0.036) / 0.026) ** 2)
             centre = math.exp(-(x / 0.010) ** 2)
-            # Strengthen paired, softly blended external contours and central crease.
-            # Keep the shape non-graphic and integrated into the surrounding skin.
             vertex.co.y -= 0.0140 * band * (left + right)
             vertex.co.y += 0.0070 * band * centre
+
+        # A small recessed navel with a soft raised rim, sculpted into the abdomen.
+        # The source model's navel sits near z=1.00 m; only the front-facing surface is affected.
+        navel_front = max(0.0, min(1.0, (-y - 0.015) / 0.075))
+        navel_r = math.sqrt((x / 0.0125) ** 2 + ((z - 1.005) / 0.0090) ** 2)
+        dimple = 0.0026 * math.exp(-((navel_r / 0.72) ** 2))
+        rim = 0.0010 * math.exp(-(((navel_r - 1.12) / 0.34) ** 2))
+        vertex.co.y += navel_front * (dimple - rim)
 
     body.data.update()
     for polygon in body.data.polygons:
@@ -212,14 +218,18 @@ def add_matching_bottoms(body, armature):
         verts, faces, weights_from = [], [], []
         for row in range(rows + 1):
             v = row / rows
-            z = z_bottom + (z_top - z_bottom) * v
-            if cut == "string":
-                half_width = 0.018 + 0.105 * (v ** 0.88)
-            else:
-                half_width = 0.038 + 0.108 * (v ** 0.82)
             for col in range(columns + 1):
                 u = (col / columns) * 2.0 - 1.0
+                # Tailored brief silhouette: narrow centre gusset, curved leg openings,
+                # and a gently dipped waistline instead of a rectangular/trapezoid sheet.
+                if cut == "string":
+                    half_width = 0.020 + 0.105 * (v ** 0.90)
+                else:
+                    half_width = 0.028 + 0.112 * (v ** 0.92)
                 x = half_width * u
+                z = z_bottom + (z_top - z_bottom) * v
+                z += 0.042 * (1.0 - v) * (abs(u) ** 1.65)
+                z -= 0.010 * (v ** 5) * (u ** 2)
                 hit, normal, face_index, distance = bvh.ray_cast(
                     Vector((x, -1.0, z)), Vector((0.0, 1.0, 0.0)), 2.0
                 )
@@ -231,12 +241,12 @@ def add_matching_bottoms(body, armature):
                         Vector((x, -0.075, z))
                     )
                     if nearest_hit is None or nearest_distance is None or nearest_distance > 0.085:
-                        # Omit this sample only; neighbouring valid samples keep the panel buildable.
-                        verts.append((x, -0.075, z))
-                        weights_from.append(-1)
-                        continue
+                        raise RuntimeError(
+                            f"Could not fit panty_{name} to the body at row={row}, column={col}; "
+                            "refusing to export a stretched or floating fabric panel"
+                        )
                     hit, normal, face_index = nearest_hit, nearest_normal, nearest_face
-                verts.append(tuple(hit + normal.normalized() * 0.0020))
+                verts.append(tuple(hit + normal.normalized() * 0.0012))
                 weights_from.append(face_index)
         for row in range(rows):
             for col in range(columns):
@@ -251,8 +261,8 @@ def add_matching_bottoms(body, armature):
         for poly in mesh.polygons:
             poly.use_smooth = True
         sub = obj.modifiers.new("tailored smooth surface", "SUBSURF")
-        sub.levels = 1
-        sub.render_levels = 1
+        sub.levels = 2
+        sub.render_levels = 2
         solid = obj.modifiers.new("fabric thickness", "SOLIDIFY")
         solid.thickness = 0.0018
         solid.offset = -0.35
