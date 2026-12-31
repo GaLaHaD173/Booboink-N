@@ -141,28 +141,38 @@ def add_jiggle_rig(body, armature):
 
 
 def sculpt_lower_front_surface(body):
-    """Add subtle, non-graphic pelvic fullness and anatomical surface definition to the rigged mesh."""
+    """Give the pelvis and proximal thighs fuller volume with soft clinical surface contours."""
     import math
 
-    # Work in the source mesh's local coordinates. Preserve topology, UVs and vertex groups.
     for vertex in body.data.vertices:
         x, y, z = vertex.co
-        # Smoothly fuller lower abdomen, pelvic bowl and proximal thighs.
-        pelvis = math.exp(-((z - 0.735) / 0.19) ** 4)
-        flank = min(1.0, abs(x) / 0.20)
-        vertex.co.x *= 1.0 + 0.085 * pelvis * (0.82 + 0.18 * flank)
-        front = max(0.0, min(1.0, (-y - 0.015) / 0.075))
-        vertex.co.y -= 0.006 * pelvis * front
+        # Broad volume changes taper smoothly into the waist and mid-thigh.
+        pelvis = math.exp(-((z - 0.755) / 0.185) ** 4)
+        thigh = math.exp(-((z - 0.625) / 0.145) ** 4)
+        vertex.co.x *= 1.0 + 0.135 * pelvis + 0.075 * thigh
 
-        # Soft paired surface relief and a shallow midline transition crease.
-        # The restrained amplitudes keep the result anatomical rather than graphic.
+        # Add gentle forward fullness to the lower abdomen and pubic mound.
+        front = max(0.0, min(1.0, (-y - 0.005) / 0.085))
+        mound = math.exp(-(x / 0.092) ** 2) * math.exp(-((z - 0.735) / 0.075) ** 2)
+        lower_belly = math.exp(-(x / 0.155) ** 4) * math.exp(-((z - 0.835) / 0.13) ** 4)
+        vertex.co.y -= front * (0.010 * pelvis + 0.008 * mound + 0.004 * lower_belly)
+
+        # Subtle paired relief and shallow central transition, blended into the skin.
+        # These are low-amplitude shape cues, not separate intersecting primitives.
         if y < -0.025:
-            z_band = math.exp(-((z - 0.705) / 0.070) ** 4)
-            left = math.exp(-((x - 0.024) / 0.018) ** 2)
-            right = math.exp(-((x + 0.024) / 0.018) ** 2)
-            midline = math.exp(-(x / 0.008) ** 2)
-            vertex.co.y -= 0.0032 * z_band * (left + right)
-            vertex.co.y += 0.0018 * z_band * midline
+            band = math.exp(-((z - 0.715) / 0.078) ** 4)
+            left = math.exp(-((x - 0.026) / 0.020) ** 2)
+            right = math.exp(-((x + 0.026) / 0.020) ** 2)
+            centre = math.exp(-(x / 0.010) ** 2)
+            vertex.co.y -= 0.0055 * band * (left + right)
+            vertex.co.y += 0.0028 * band * centre
+
+            # Soft inguinal transitions from the lower abdomen toward each inner thigh.
+            for side in (-1.0, 1.0):
+                crease_x = side * (0.050 + 0.10 * max(0.0, 0.72 - z))
+                crease = math.exp(-((x - crease_x) / 0.018) ** 2)
+                crease *= math.exp(-((z - 0.685) / 0.055) ** 2)
+                vertex.co.y += 0.0018 * crease
 
     body.data.update()
     for polygon in body.data.polygons:
