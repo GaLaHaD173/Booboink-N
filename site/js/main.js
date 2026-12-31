@@ -33,7 +33,9 @@ const braControls = document.getElementById("bra-controls");
 const braToggle = document.getElementById("bra-toggle");
 const braStyle = document.getElementById("bra-style");
 const hairToggle = document.getElementById("hair-toggle");
+const hairStyle = document.getElementById("hair-style");
 let hairEnabled = false;
+let hairChoice = "medium";
 let braEnabled = false;
 let braChoice = "original_christmas";
 let bottomsChoice = "original_christmas";
@@ -46,7 +48,7 @@ function applyBra(model = active) {
     } else if (object.name.startsWith("panty_")) {
       object.visible = braEnabled && object.name === "panty_" + bottomsChoice;
     } else if (object.name.startsWith("pubic_hair_")) {
-      object.visible = hairEnabled;
+      object.visible = hairEnabled && object.name === "pubic_hair_" + hairChoice;
     } else if (object.name.startsWith("nipple_")) {
       // The garment is an opaque outer layer: hide the raised skin details while it is worn.
       object.visible = !braEnabled;
@@ -57,6 +59,10 @@ function applyBra(model = active) {
 }
 braToggle.addEventListener("click", () => {
   braEnabled = !braEnabled;
+  applyBra();
+});
+hairStyle.addEventListener("change", () => {
+  hairChoice = hairStyle.value;
   applyBra();
 });
 hairToggle.addEventListener("click", () => {
@@ -115,6 +121,7 @@ async function show(next) {
     figure = next;
     braControls.hidden = figure !== FIGURES.front && figure !== FIGURES.lower;
     hairToggle.hidden = figure !== FIGURES.lower;
+    hairStyle.hidden = figure !== FIGURES.lower;
     applyBra(active);
     attachRedness(active);
     scene.add(active);
