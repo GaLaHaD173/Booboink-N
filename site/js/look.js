@@ -210,6 +210,7 @@ export function materialFor(mesh) {
       sheen: hair ? 0.04 : 0.32,
       sheenRoughness: hair ? 0.9 : 0.55,
       side: THREE.DoubleSide,
+      vertexColors: hair && mesh.geometry.attributes.color !== undefined,
     });
   }
   if (mesh.name.startsWith("bra_")) {
