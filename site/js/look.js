@@ -198,6 +198,20 @@ export function surface(mesh) {
 
 // Under ?off=shader every mesh gets its material with no detail code and no noise texture.
 export function materialFor(mesh) {
+  // Lower-front garments and hair have their own exported Blender materials. They are
+  // not named "fabric", so route them explicitly instead of falling through to skin.
+  if (mesh.name.startsWith("panty_") || mesh.name.startsWith("pubic_hair_")) {
+    const source = mesh.material;
+    const hair = mesh.name.startsWith("pubic_hair_");
+    return new THREE.MeshPhysicalMaterial({
+      color: source.color?.clone() ?? (hair ? 0x392016 : 0x9b1838),
+      roughness: source.roughness ?? (hair ? 0.9 : 0.62),
+      metalness: 0,
+      sheen: hair ? 0.04 : 0.32,
+      sheenRoughness: hair ? 0.9 : 0.55,
+      side: THREE.DoubleSide,
+    });
+  }
   if (mesh.name.startsWith("bra_")) {
     const source = mesh.material;
     return new THREE.MeshPhysicalMaterial({
