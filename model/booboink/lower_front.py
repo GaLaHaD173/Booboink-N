@@ -197,12 +197,14 @@ def add_matching_bottoms(body, armature):
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
     bvh = BVHTree.FromObject(body, depsgraph)
+    # Match the selectable bra palette and finish: clean, solid-colour fabric variants.
     styles = (
-        ("red_string", (0.62, 0.012, 0.045, 1.0), "string"),
-        ("green_string", (0.012, 0.25, 0.105, 1.0), "string"),
-        ("black_string", (0.012, 0.012, 0.018, 1.0), "string"),
-        ("yellow_floral", (0.91, 0.72, 0.28, 1.0), "brief"),
-        ("lavender_floral", (0.62, 0.48, 0.82, 1.0), "brief"),
+        ("red", (0.48, 0.012, 0.035, 1.0), "brief"),
+        ("black", (0.012, 0.010, 0.016, 1.0), "brief"),
+        ("teal", (0.008, 0.24, 0.22, 1.0), "brief"),
+        ("pink", (0.96, 0.55, 0.66, 1.0), "brief"),
+        ("lavender", (0.69, 0.61, 0.82, 1.0), "brief"),
+        ("christmas", (0.68, 0.018, 0.045, 1.0), "brief"),
     )
     rows, columns = 54, 48
     z_bottom, z_top = 0.655, 0.825
@@ -275,22 +277,28 @@ def add_matching_bottoms(body, armature):
 
 
 def _panty_material(name, colour, cut):
+    """Use the same smooth, lightly woven satin shader as the selectable bras."""
     material = bpy.data.materials.new("panty_" + name + "_fabric")
     material.diffuse_color = colour
     material.use_nodes = True
-    bsdf = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
     bsdf.inputs["Base Color"].default_value = colour
-    bsdf.inputs["Roughness"].default_value = 0.66 if cut == "brief" else 0.48
+    finish = {
+        "red": (0.30, 0.42), "black": (0.48, 0.28), "teal": (0.34, 0.38),
+        "pink": (0.62, 0.20), "lavender": (0.68, 0.18), "christmas": (0.22, 0.62),
+    }.get(name, (0.42, 0.32))
+    bsdf.inputs["Roughness"].default_value = finish[0]
     if "Sheen Weight" in bsdf.inputs:
-        bsdf.inputs["Sheen Weight"].default_value = 0.34
-    noise = material.node_tree.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 520.0
+        bsdf.inputs["Sheen Weight"].default_value = finish[1]
+    noise = nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 1450.0
     noise.inputs["Detail"].default_value = 2.0
-    bump = material.node_tree.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.10
-    bump.inputs["Distance"].default_value = 0.000035
-    material.node_tree.links.new(noise.outputs["Fac"], bump.inputs["Height"])
-    material.node_tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.16
+    bump.inputs["Distance"].default_value = 0.00008
+    links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     return material
 
 
