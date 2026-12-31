@@ -303,10 +303,10 @@ def _panty_material(name, colour, cut):
 
 
 def add_pubic_hair(body, armature):
-    """Add understated, skin-hugging pigment patches above the external anatomy.
+    """Create eight painted pubic-hair texture styles based on the supplied reference sheet.
 
-    The patch is a painted colour variation, not a raised/floating hair card.
-    Its perimeter feathers into the body and its interior has subtle irregularity.
+    The colour is carried by a skin-conforming mesh with feathered alpha-like pigment
+    blending; no raised strands or separate hair geometry are created.
     """
     import math
     import random
@@ -320,47 +320,75 @@ def add_pubic_hair(body, armature):
         source_tree.insert(vertex.co, vertex.index)
     source_tree.balance()
 
-    # Keep the patch centred on the mons pubis, above (not down over) the
-    # external anatomy. Each option changes only the footprint and pigment density.
+    # Shapes correspond, in order, to the eight panels in the user's reference:
+    # light natural, narrow strip, heart, strip with stubble, small triangle,
+    # medium triangle, broad triangle, and clean narrow strip.
     styles = (
-        ("small", 0.020, 0.014, 0.30),
-        ("medium", 0.032, 0.020, 0.40),
-        ("full", 0.044, 0.024, 0.48),
-        ("vertical", 0.021, 0.026, 0.38),
+        ("light-natural", "soft", 0.043, 0.044, 0.19, False),
+        ("narrow-strip", "strip", 0.019, 0.047, 0.43, False),
+        ("heart", "heart", 0.036, 0.041, 0.48, False),
+        ("strip-with-stubble", "strip", 0.021, 0.049, 0.47, True),
+        ("small-triangle", "triangle-small", 0.027, 0.037, 0.48, False),
+        ("medium-triangle", "triangle-medium", 0.039, 0.043, 0.50, False),
+        ("full-triangle", "triangle-full", 0.050, 0.047, 0.52, False),
+        ("narrow-strip-clean", "strip", 0.020, 0.048, 0.40, False),
     )
-    for style, half_width, height, density in styles:
-        rng = random.Random(9137 + len(style))
-        rows, columns = 56, 56
+
+    for style, shape, half_width, height, density, stubble in styles:
+        rng = random.Random(9137 + sum(ord(ch) for ch in style))
+        rows, columns = 64, 64
         verts, faces, colours, nearest = [], [], [], []
         for row in range(rows + 1):
             v = row / rows
-            # Rounded upper silhouette with a narrower lower end; lifted above anatomy.
             z = 0.786 + height * v
-            width_profile = (0.72 + 0.28 * math.sin(math.pi * v)) * (1.0 - 0.24 * v)
             for col in range(columns + 1):
                 u = (col / columns) * 2.0 - 1.0
-                x = half_width * width_profile * u
+                # The silhouettes are defined from a narrow lower point to a
+                # broader upper region, matching the sample sheet's front view.
+                if shape == "soft":
+                    width_factor = (0.20 + 0.80 * v) * (0.94 - 0.10 * v)
+                elif shape == "strip":
+                    width_factor = 0.58 + 0.12 * math.sin(math.pi * v)
+                elif shape == "heart":
+                    width_factor = (0.24 + 0.76 * math.sin(math.pi * v) ** 0.72) * (0.82 + 0.18 * v)
+                elif shape == "triangle-small":
+                    width_factor = 0.10 + 0.90 * v
+                elif shape == "triangle-medium":
+                    width_factor = 0.08 + 0.92 * v
+                else:
+                    width_factor = 0.06 + 0.94 * v
+                local_half = half_width * width_factor
+                x = local_half * u
                 hit, normal, face_index, distance = bvh.ray_cast(
                     Vector((x, -1.0, z)), Vector((0.0, 1.0, 0.0)), 2.0
                 )
                 if hit is None:
                     raise RuntimeError(f"Could not project painted hair patch {style} onto skin")
-                # Sit almost flush with the skin; avoid the obvious separate-card look.
-                verts.append(tuple(hit + normal.normalized() * 0.00012))
+                verts.append(tuple(hit + normal.normalized() * 0.00008))
                 _, source_index, _ = source_tree.find(hit)
                 nearest.append(source_index)
 
-                # Soft feathered perimeter, with a gently irregular natural edge.
-                edge_distance = max(0.0, 1.0 - abs(u) ** 2.4)
-                top_fade = max(0.0, min(1.0, v * 9.0))
-                bottom_fade = max(0.0, min(1.0, (1.0 - v) * 10.0))
-                feather = edge_distance * top_fade * bottom_fade
+                # Fade the outline and ends into skin. Heart shape has two soft lobes;
+                # triangle styles widen upward and finish in a narrow lower tip.
+                inside = max(0.0, min(1.0, 1.0 - abs(u) ** 3.0))
+                if shape == "heart":
+                    lobe = 0.72 + 0.28 * math.cos((u * math.pi) / 2.0)
+                    inside *= lobe
+                vertical_fade = min(1.0, v * 7.0, (1.0 - v) * 8.0)
+                edge_fade = inside ** 1.55
+                feather = max(0.0, min(1.0, edge_fade * vertical_fade))
                 feather = feather * feather * (3.0 - 2.0 * feather)
-                grain = 0.82 + 0.18 * rng.random()
+                grain = 0.78 + 0.22 * rng.random()
                 amount = density * feather * grain
+
+                # Fine stochastic pigment gives a soft hair-grain impression.
+                # Stubble option adds sparse, tiny dark flecks, still painted flat.
+                if stubble and rng.random() < 0.13 * feather:
+                    amount = min(0.72, amount + 0.22 * feather)
                 skin = (0.61, 0.37, 0.24)
-                pigment = (0.25, 0.12, 0.065)
+                pigment = (0.20, 0.085, 0.040)
                 colours.append(tuple(skin[k] * (1.0 - amount) + pigment[k] * amount for k in range(3)) + (1.0,))
+
         for row in range(rows):
             for col in range(columns):
                 a = row * (columns + 1) + col
@@ -379,7 +407,7 @@ def add_pubic_hair(body, armature):
         attr = nodes.new("ShaderNodeVertexColor")
         attr.layer_name = "hair_paint"
         links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
-        bsdf.inputs["Roughness"].default_value = 0.82
+        bsdf.inputs["Roughness"].default_value = 0.88
         bsdf.inputs["Metallic"].default_value = 0.0
         mesh.materials.append(material)
         obj = bpy.data.objects.new("pubic_hair_" + style, mesh)
