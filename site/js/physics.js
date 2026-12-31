@@ -81,7 +81,8 @@ export function nudge(spring, vx, vy) {
 }
 
 export function advance(dt) {
-  if (!springs.length) return;
+  // A malformed/incomplete rig must never poison the render loop or freeze figure switching.
+  if (springs.length !== 2 || !rig) return;
   const n = Math.max(1, Math.round(dt * SUBSTEP_HZ));
   for (let i = 0; i < n; i++) step(dt / n);
   pose();
