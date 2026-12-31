@@ -82,6 +82,63 @@ def fold_curve(name, points, bevel, material):
     return obj
 
 
+
+# Paired spring-driven bones added to the imported body rig.
+JIGGLE_BONES = ("lower_jiggle_L", "lower_jiggle_R")
+JIGGLE_TIPS = ("lower_tip_L", "lower_tip_R")
+
+
+def add_jiggle_rig(body, armature):
+    """Add paired secondary-motion bones and blend their weights into the source skin."""
+    from mathutils import Vector
+
+    centres = (Vector((0.052, -0.055, 0.785)), Vector((-0.052, -0.055, 0.785)))
+    bpy.context.view_layer.objects.active = armature
+    bpy.ops.object.mode_set(mode="EDIT")
+    root = armature.data.edit_bones.new("lower_jiggle_root")
+    root.head, root.tail = (0.0, 0.0, 0.79), (0.0, 0.0, 0.84)
+    for name, tip_name, centre in zip(JIGGLE_BONES, JIGGLE_TIPS, centres):
+        direction = 1.0 if centre.x > 0 else -1.0
+        bone = armature.data.edit_bones.new(name)
+        bone.head = centre
+        bone.tail = centre + Vector((direction * 0.045, 0.0, 0.0))
+        bone.parent = root
+        tip = armature.data.edit_bones.new(tip_name)
+        tip.head = centre + Vector((direction * 0.025, 0.0, 0.0))
+        tip.tail = tip.head + Vector((direction * 0.035, 0.0, 0.0))
+        tip.parent = bone
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    spring_groups = [body.vertex_groups.new(name=n) for n in (*JIGGLE_BONES, *JIGGLE_TIPS)]
+    original_groups = list(body.vertex_groups)[:-4]
+    for vertex in body.data.vertices:
+        p = vertex.co
+        weights = []
+        for side in (1.0, -1.0):
+            dx = (p.x - side * 0.052) / 0.075
+            dz = (p.z - 0.785) / 0.105
+            dy = (p.y + 0.055) / 0.085
+            weights.append(max(0.0, 1.0 - dx*dx - dz*dz - dy*dy) ** 1.5 * 0.42)
+        total = min(0.48, sum(weights))
+        if total <= 1e-5:
+            continue
+        old = []
+        for group in original_groups:
+            try:
+                old.append((group, group.weight(vertex.index)))
+            except RuntimeError:
+                pass
+        old_sum = sum(weight for _, weight in old)
+        if old_sum > 1e-8:
+            scale = (1.0 - total) / old_sum
+            for group, weight in old:
+                group.add([vertex.index], weight * scale, "REPLACE")
+        for i, weight in enumerate(weights):
+            if weight > 1e-5:
+                spring_groups[i].add([vertex.index], weight, "REPLACE")
+                spring_groups[i + 2].add([vertex.index], weight * 0.22, "REPLACE")
+
+
 def assemble():
     """Import the supplied full-body rig and use its UV-mapped skin as the lower-front figure.
 
@@ -121,6 +178,7 @@ def assemble():
     for polygon in body.data.polygons:
         polygon.use_smooth = True
 
-    # Preserve the source's native transforms, UVs, vertex groups and armature modifier.
+    # Preserve the native skeleton and add paired secondary-motion bones.
+    add_jiggle_rig(body, armature)
     # Its pelvis is around Z=0.83 m in Blender; figures.js frames that region in the browser.
     return body
