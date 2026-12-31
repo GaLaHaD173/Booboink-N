@@ -36,6 +36,7 @@ const hairToggle = document.getElementById("hair-toggle");
 const hairStyle = document.getElementById("hair-style");
 let hairEnabled = false;
 let hairChoice = "medium-triangle";
+hairStyle.value = hairChoice;
 let braEnabled = false;
 let braChoice = "original_christmas";
 let bottomsChoice = "red";
