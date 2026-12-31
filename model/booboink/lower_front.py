@@ -189,7 +189,7 @@ def sculpt_lower_front_surface(body):
 
 
 def add_matching_bottoms(body, armature):
-    """Create clean front-only bikini panels in five cuts, with no back-face triangles."""
+    """Build smooth, fitted front bikini panels with softened boundaries and proper fabric thickness."""
     styles = (
         ("red_string", (0.62, 0.012, 0.045, 1.0), "string"),
         ("green_string", (0.012, 0.25, 0.105, 1.0), "string"),
@@ -201,15 +201,16 @@ def add_matching_bottoms(body, armature):
         selected = []
         for poly in body.data.polygons:
             centre = poly.center
-            if centre.y > -0.045 or poly.normal.y > -0.12:
+            if centre.y > -0.070 or poly.normal.y > -0.18:
                 continue
-            if not (0.655 <= centre.z <= 0.835):
+            if not (0.650 <= centre.z <= 0.835):
                 continue
-            t = max(0.0, min(1.0, (centre.z - 0.655) / 0.180))
+            t = max(0.0, min(1.0, (centre.z - 0.650) / 0.185))
             if cut == "string":
-                half_width = 0.025 + 0.095 * (t ** 1.18)
+                half_width = 0.020 + 0.088 * (t ** 1.12)
             else:
-                half_width = 0.050 + 0.125 * (t ** 0.92)
+                half_width = 0.043 + 0.118 * (t ** 0.94)
+            # Keep the centre panel continuous; the side edges follow a smooth V/brief silhouette.
             if abs(centre.x) <= half_width:
                 selected.append(poly)
         if len(selected) < 20:
@@ -219,23 +220,21 @@ def add_matching_bottoms(body, armature):
         verts = [body.data.vertices[index].co.copy() for index in used]
         faces = [[remap[index] for index in poly.vertices] for poly in selected]
         for i, old in enumerate(used):
-            verts[i] += body.data.vertices[old].normal * 0.0024
+            verts[i] += body.data.vertices[old].normal * 0.0018
         mesh = bpy.data.meshes.new("panty_" + name + "_mesh")
         mesh.from_pydata(verts, [], faces)
-        material = bpy.data.materials.new("panty_" + name + "_fabric")
-        material.diffuse_color = colour
-        material.use_nodes = True
-        bsdf = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
-        bsdf.inputs["Base Color"].default_value = colour
-        bsdf.inputs["Roughness"].default_value = 0.58 if cut == "brief" else 0.42
-        if "Sheen Weight" in bsdf.inputs:
-            bsdf.inputs["Sheen Weight"].default_value = 0.30
-        mesh.materials.append(material)
+        mesh.materials.append(_panty_material(name, colour, cut))
         mesh.update()
         obj = bpy.data.objects.new("panty_" + name, mesh)
         bpy.context.scene.collection.objects.link(obj)
         for polygon in mesh.polygons:
             polygon.use_smooth = True
+        # Subdivision rounds the source mesh's irregular face-selection boundary instead of
+        # leaving the sharp saw-tooth edges seen in the previous build.
+        smooth = obj.modifiers.new("soft tailored edge", "SUBSURF")
+        smooth.subdivision_type = "CATMULL_CLARK"
+        smooth.levels = 2
+        smooth.render_levels = 2
         for source_group in body.vertex_groups:
             group = obj.vertex_groups.new(name=source_group.name)
             for new_index, old_index in enumerate(used):
@@ -249,8 +248,28 @@ def add_matching_bottoms(body, armature):
         modifier = obj.modifiers.new("bikini rig", "ARMATURE")
         modifier.object = armature
         solid = obj.modifiers.new("fabric thickness", "SOLIDIFY")
-        solid.thickness = 0.0018
+        solid.thickness = 0.0012
         solid.offset = -0.15
+
+
+def _panty_material(name, colour, cut):
+    material = bpy.data.materials.new("panty_" + name + "_fabric")
+    material.diffuse_color = colour
+    material.use_nodes = True
+    bsdf = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = colour
+    bsdf.inputs["Roughness"].default_value = 0.66 if cut == "brief" else 0.48
+    if "Sheen Weight" in bsdf.inputs:
+        bsdf.inputs["Sheen Weight"].default_value = 0.34
+    noise = material.node_tree.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 520.0
+    noise.inputs["Detail"].default_value = 2.0
+    bump = material.node_tree.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.10
+    bump.inputs["Distance"].default_value = 0.000035
+    material.node_tree.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    material.node_tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    return material
 
 
 def add_pubic_hair(body, armature):
