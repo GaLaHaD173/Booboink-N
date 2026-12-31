@@ -282,12 +282,17 @@ def _panty_material(name, colour, cut):
 
 
 def add_pubic_hair(body, armature):
-    """Create dense, centred hair patches projected onto the actual front skin and weighted to its rig."""
+    """Create dense centred hair patches, convert them to rigged mesh strands on the actual skin surface."""
     import random
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
+    from mathutils.kdtree import KDTree
 
     bvh = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    source_tree = KDTree(len(body.data.vertices))
+    for vertex in body.data.vertices:
+        source_tree.insert(vertex.co, vertex.index)
+    source_tree.balance()
     styles = (
         ("small", 180, 0.018, 0.009),
         ("medium", 520, 0.034, 0.013),
@@ -302,7 +307,6 @@ def add_pubic_hair(body, armature):
         curve.bevel_depth = 0.00048 if style != "full" else 0.00056
         curve.bevel_resolution = 2
         for _ in range(count):
-            # Dense triangular growth zone directly above the central pelvic crease.
             z = rng.uniform(0.758, 0.806)
             taper = max(0.12, (0.810 - z) / 0.052)
             x = rng.uniform(-half_width * taper, half_width * taper)
@@ -314,7 +318,6 @@ def add_pubic_hair(body, armature):
             normal = normal.normalized()
             length = rng.uniform(max_length * 0.45, max_length)
             lean = rng.uniform(-0.28, 0.28)
-            # Each strand starts on the skin and curves gently upward toward the midline.
             lateral = Vector((lean * length, 0.0, length))
             p0 = hit + normal * 0.0007
             p1 = p0 + lateral * 0.48 + normal * 0.0008
@@ -331,17 +334,26 @@ def add_pubic_hair(body, armature):
         curve.materials.append(look.pubic_hair_material())
         obj = bpy.data.objects.new("pubic_hair_" + style, curve)
         bpy.context.scene.collection.objects.link(obj)
-        # Bind every strand to the pelvis jiggle groups so it follows body motion.
-        for group_name in ("lower_jiggle_L", "lower_jiggle_R"):
-            group = obj.vertex_groups.new(name=group_name)
-        mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        mesh_obj = bpy.data.objects.new("pubic_hair_" + style + "_rigmesh", mesh)
-        bpy.context.scene.collection.objects.link(mesh_obj)
-        for group in body.vertex_groups:
-            target = mesh_obj.vertex_groups.new(name=group.name)
-        # Keep curves as visible, lightweight render geometry; parent them to the deforming body.
-        obj.parent = body
-        obj.hide_render = False
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        bpy.ops.object.convert(target="MESH")
+        obj = bpy.context.object
+        obj.name = "pubic_hair_" + style
+        # Transfer pelvis weights from the nearest source-skin vertex to every strand vertex.
+        groups = [obj.vertex_groups.new(name=group.name) for group in body.vertex_groups]
+        for vertex in obj.data.vertices:
+            _, source_index, _ = source_tree.find(vertex.co)
+            for group_index, source_group in enumerate(body.vertex_groups):
+                try:
+                    weight = source_group.weight(source_index)
+                except RuntimeError:
+                    continue
+                if weight > 1e-6:
+                    groups[group_index].add([vertex.index], weight, "REPLACE")
+        modifier = obj.modifiers.new("pubic hair armature", "ARMATURE")
+        modifier.object = armature
+        obj.parent = body.parent
+        obj.select_set(False)
 
 
 def assemble():
