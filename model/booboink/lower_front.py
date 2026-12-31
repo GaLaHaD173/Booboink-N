@@ -397,7 +397,9 @@ def add_pubic_hair(body, armature):
         mesh = bpy.data.meshes.new("pubic_hair_" + style + "_paint_mesh")
         mesh.from_pydata(verts, [], faces)
         mesh.update()
-        attr_data = mesh.color_attributes.new(name="hair_paint", type="FLOAT_COLOR", domain="POINT").data
+        hair_attribute = mesh.color_attributes.new(name="hair_paint", type="FLOAT_COLOR", domain="POINT")
+        mesh.color_attributes.active_color = hair_attribute
+        attr_data = hair_attribute.data
         attr_data.foreach_set("color", [v for colour in colours for v in colour])
         material = bpy.data.materials.new("pubic_hair_" + style + "_paint")
         material.diffuse_color = (0.38, 0.22, 0.14, 1.0)
