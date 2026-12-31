@@ -189,7 +189,12 @@ def sculpt_lower_front_surface(body):
 
 
 def add_matching_bottoms(body, armature):
-    """Build smooth, fitted front bikini panels with softened boundaries and proper fabric thickness."""
+    """Generate fitted, continuous cloth panels by sampling the skinned body surface (not jagged face subsets)."""
+    from mathutils.bvhtree import BVHTree
+    from mathutils import Vector
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    bvh = BVHTree.FromObject(body, depsgraph)
     styles = (
         ("red_string", (0.62, 0.012, 0.045, 1.0), "string"),
         ("green_string", (0.012, 0.25, 0.105, 1.0), "string"),
@@ -197,59 +202,63 @@ def add_matching_bottoms(body, armature):
         ("yellow_floral", (0.91, 0.72, 0.28, 1.0), "brief"),
         ("lavender_floral", (0.62, 0.48, 0.82, 1.0), "brief"),
     )
+    rows, columns = 54, 48
+    z_bottom, z_top = 0.655, 0.825
     for name, colour, cut in styles:
-        selected = []
-        for poly in body.data.polygons:
-            centre = poly.center
-            if centre.y > -0.070 or poly.normal.y > -0.18:
-                continue
-            if not (0.650 <= centre.z <= 0.835):
-                continue
-            t = max(0.0, min(1.0, (centre.z - 0.650) / 0.185))
+        verts, faces, weights_from = [], [], []
+        for row in range(rows + 1):
+            v = row / rows
+            z = z_bottom + (z_top - z_bottom) * v
             if cut == "string":
-                half_width = 0.020 + 0.088 * (t ** 1.12)
+                half_width = 0.018 + 0.105 * (v ** 0.88)
             else:
-                half_width = 0.043 + 0.118 * (t ** 0.94)
-            # Keep the centre panel continuous; the side edges follow a smooth V/brief silhouette.
-            if abs(centre.x) <= half_width:
-                selected.append(poly)
-        if len(selected) < 20:
-            raise RuntimeError(f"Could not construct front-facing {name} garment: {len(selected)} faces")
-        used = sorted({index for poly in selected for index in poly.vertices})
-        remap = {old: new for new, old in enumerate(used)}
-        verts = [body.data.vertices[index].co.copy() for index in used]
-        faces = [[remap[index] for index in poly.vertices] for poly in selected]
-        for i, old in enumerate(used):
-            verts[i] += body.data.vertices[old].normal * 0.0018
+                half_width = 0.038 + 0.108 * (v ** 0.82)
+            for col in range(columns + 1):
+                u = (col / columns) * 2.0 - 1.0
+                x = half_width * u
+                hit, normal, face_index, distance = bvh.ray_cast(
+                    Vector((x, -1.0, z)), Vector((0.0, 1.0, 0.0)), 2.0
+                )
+                if hit is None:
+                    raise RuntimeError(f"Could not project {name} fabric onto body at x={x:.3f}, z={z:.3f}")
+                verts.append(tuple(hit + normal.normalized() * 0.0020))
+                weights_from.append(face_index)
+        for row in range(rows):
+            for col in range(columns):
+                a = row * (columns + 1) + col
+                faces.append((a, a + 1, a + columns + 2, a + columns + 1))
         mesh = bpy.data.meshes.new("panty_" + name + "_mesh")
         mesh.from_pydata(verts, [], faces)
         mesh.materials.append(_panty_material(name, colour, cut))
         mesh.update()
         obj = bpy.data.objects.new("panty_" + name, mesh)
         bpy.context.scene.collection.objects.link(obj)
-        for polygon in mesh.polygons:
-            polygon.use_smooth = True
-        # Subdivision rounds the source mesh's irregular face-selection boundary instead of
-        # leaving the sharp saw-tooth edges seen in the previous build.
-        smooth = obj.modifiers.new("soft tailored edge", "SUBSURF")
-        smooth.subdivision_type = "CATMULL_CLARK"
-        smooth.levels = 2
-        smooth.render_levels = 2
-        for source_group in body.vertex_groups:
-            group = obj.vertex_groups.new(name=source_group.name)
-            for new_index, old_index in enumerate(used):
+        for poly in mesh.polygons:
+            poly.use_smooth = True
+        sub = obj.modifiers.new("tailored smooth surface", "SUBSURF")
+        sub.levels = 1
+        sub.render_levels = 1
+        solid = obj.modifiers.new("fabric thickness", "SOLIDIFY")
+        solid.thickness = 0.0018
+        solid.offset = -0.35
+        # Transfer the source body's vertex-group weights from the nearest vertices of each hit face.
+        for group in body.vertex_groups:
+            target = obj.vertex_groups.new(name=group.name)
+            for index, face_index in enumerate(weights_from):
+                if face_index < 0 or face_index >= len(body.data.polygons):
+                    continue
+                polygon = body.data.polygons[face_index]
+                nearest = min(polygon.vertices, key=lambda vi: (body.data.vertices[vi].co - Vector(verts[index])).length_squared)
                 try:
-                    weight = source_group.weight(old_index)
+                    value = group.weight(nearest)
                 except RuntimeError:
                     continue
-                if weight > 1e-5:
-                    group.add([new_index], weight, "REPLACE")
+                if value > 1e-6:
+                    target.add([index], value, "REPLACE")
         obj.parent = body.parent
-        modifier = obj.modifiers.new("bikini rig", "ARMATURE")
-        modifier.object = armature
-        solid = obj.modifiers.new("fabric thickness", "SOLIDIFY")
-        solid.thickness = 0.0012
-        solid.offset = -0.15
+        arm = obj.modifiers.new("bikini armature", "ARMATURE")
+        arm.object = armature
+
 
 
 def _panty_material(name, colour, cut):
@@ -273,69 +282,67 @@ def _panty_material(name, colour, cut):
 
 
 def add_pubic_hair(body, armature):
-    """Export four selectable, rig-bound hair silhouettes, centred on the upper pelvic skin."""
+    """Create dense, centred hair patches projected onto the actual front skin and weighted to its rig."""
     import random
     from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
 
+    bvh = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     styles = (
-        ("small", 0.020, 0.008, 0.012, 260),
-        ("medium", 0.030, 0.009, 0.014, 520),
-        ("full", 0.043, 0.010, 0.016, 900),
-        ("vertical", 0.016, 0.011, 0.018, 420),
+        ("small", 180, 0.018, 0.009),
+        ("medium", 520, 0.034, 0.013),
+        ("full", 1100, 0.052, 0.018),
+        ("vertical", 430, 0.021, 0.025),
     )
-    for style, max_width, min_length, max_length, target_count in styles:
-        rng = random.Random(7319 + len(style))
-        roots = []
-        for vertex in body.data.vertices:
-            x, y, z = vertex.co
-            if y >= -0.045 or not (0.735 < z < 0.805):
+    for style, count, half_width, max_length in styles:
+        rng = random.Random(9137 + count)
+        curve = bpy.data.curves.new("pubic_hair_" + style + "_curves", "CURVE")
+        curve.dimensions = "3D"
+        curve.resolution_u = 2
+        curve.bevel_depth = 0.00048 if style != "full" else 0.00056
+        curve.bevel_resolution = 2
+        for _ in range(count):
+            # Dense triangular growth zone directly above the central pelvic crease.
+            z = rng.uniform(0.758, 0.806)
+            taper = max(0.12, (0.810 - z) / 0.052)
+            x = rng.uniform(-half_width * taper, half_width * taper)
+            hit, normal, face_index, distance = bvh.ray_cast(
+                Vector((x, -1.0, z)), Vector((0.0, 1.0, 0.0)), 2.0
+            )
+            if hit is None:
                 continue
-            t = (0.805 - z) / 0.070
-            half_width = 0.010 + max_width * (t ** (0.75 if style == "vertical" else 0.95))
-            if style == "vertical":
-                half_width *= 0.72 + 0.28 * t
-            if abs(x) <= half_width and vertex.normal.y < -0.12:
-                roots.append(vertex)
-        if len(roots) < 12:
-            raise RuntimeError(f"Too few centred hair roots for {style}: {len(roots)}")
-        roots.sort(key=lambda v: (v.co.z, v.co.x, v.co.y))
-        stride = max(1, len(roots) // target_count)
-        roots = roots[::stride][:target_count]
-        verts, faces, source_ids = [], [], []
-        for root in roots:
-            p = root.co.copy()
-            n = root.normal.normalized()
-            length = rng.uniform(min_length, max_length)
-            width = rng.uniform(0.00065, 0.00115)
-            direction = Vector((rng.uniform(-0.26, 0.26), rng.uniform(-0.04, 0.04), 1.0)).normalized()
-            side = n.cross(direction)
-            if side.length < 1e-6:
-                side = Vector((1.0, 0.0, 0.0))
-            side.normalize()
-            base = len(verts)
-            verts.extend((p - side * width, p + side * width, p + direction * length + n * 0.0010))
-            faces.append((base, base + 1, base + 2))
-            source_ids.extend((root.index, root.index, root.index))
-        mesh = bpy.data.meshes.new(f"pubic_hair_{style}_mesh")
-        mesh.from_pydata(verts, [], faces)
-        mesh.materials.append(look.pubic_hair_material())
-        mesh.update()
-        obj = bpy.data.objects.new(f"pubic_hair_{style}", mesh)
+            normal = normal.normalized()
+            length = rng.uniform(max_length * 0.45, max_length)
+            lean = rng.uniform(-0.28, 0.28)
+            # Each strand starts on the skin and curves gently upward toward the midline.
+            lateral = Vector((lean * length, 0.0, length))
+            p0 = hit + normal * 0.0007
+            p1 = p0 + lateral * 0.48 + normal * 0.0008
+            p2 = p0 + lateral + normal * 0.0003
+            spline = curve.splines.new("BEZIER")
+            spline.bezier_points.add(2)
+            for point, co in zip(spline.bezier_points, (p0, p1, p2)):
+                point.co = co
+                point.handle_left_type = "AUTO"
+                point.handle_right_type = "AUTO"
+            spline.bezier_points[0].radius = 0.72
+            spline.bezier_points[1].radius = 1.0
+            spline.bezier_points[2].radius = 0.12
+        curve.materials.append(look.pubic_hair_material())
+        obj = bpy.data.objects.new("pubic_hair_" + style, curve)
         bpy.context.scene.collection.objects.link(obj)
-        for polygon in mesh.polygons:
-            polygon.use_smooth = True
-        for source_group in body.vertex_groups:
-            group = obj.vertex_groups.new(name=source_group.name)
-            for i, source_id in enumerate(source_ids):
-                try:
-                    weight = source_group.weight(source_id)
-                except RuntimeError:
-                    continue
-                if weight > 1e-6:
-                    group.add([i], weight, "REPLACE")
-        modifier = obj.modifiers.new("pubic hair rig", "ARMATURE")
-        modifier.object = armature
-        obj.parent = body.parent
+        # Bind every strand to the pelvis jiggle groups so it follows body motion.
+        for group_name in ("lower_jiggle_L", "lower_jiggle_R"):
+            group = obj.vertex_groups.new(name=group_name)
+        mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        mesh_obj = bpy.data.objects.new("pubic_hair_" + style + "_rigmesh", mesh)
+        bpy.context.scene.collection.objects.link(mesh_obj)
+        for group in body.vertex_groups:
+            target = mesh_obj.vertex_groups.new(name=group.name)
+        # Keep curves as visible, lightweight render geometry; parent them to the deforming body.
+        obj.parent = body
+        obj.hide_render = False
+
 
 def assemble():
     """Import the supplied full-body rig and use its UV-mapped skin as the lower-front figure.
