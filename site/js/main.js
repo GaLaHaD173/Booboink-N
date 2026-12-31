@@ -34,18 +34,21 @@ const braToggle = document.getElementById("bra-toggle");
 const braStyle = document.getElementById("bra-style");
 let braEnabled = false;
 let braChoice = "original_christmas";
+let bottomsChoice = "original_christmas";
 function applyBra(model = active) {
   if (!model) return;
   model.traverse((object) => {
     if (!object.isMesh) return;
     if (object.name.startsWith("bra_")) {
       object.visible = braEnabled && object.name.startsWith("bra_" + braChoice);
+    } else if (object.name.startsWith("panty_")) {
+      object.visible = braEnabled && object.name === "panty_" + bottomsChoice;
     } else if (object.name.startsWith("nipple_")) {
       // The garment is an opaque outer layer: hide the raised skin details while it is worn.
       object.visible = !braEnabled;
     }
   });
-  braToggle.textContent = "Bra: " + (braEnabled ? "On" : "Off");
+  braToggle.textContent = "Outfit: " + (braEnabled ? "On" : "Off");
   braToggle.setAttribute("aria-pressed", String(braEnabled));
 }
 braToggle.addEventListener("click", () => {
@@ -54,6 +57,7 @@ braToggle.addEventListener("click", () => {
 });
 braStyle.addEventListener("change", () => {
   braChoice = braStyle.value;
+  bottomsChoice = braChoice;
   applyBra();
 });
 renderer.domElement.addEventListener("pointerdown", (e) => {
@@ -99,7 +103,7 @@ async function show(next) {
     }
     active = model;
     figure = next;
-    braControls.hidden = figure !== FIGURES.front;
+    braControls.hidden = figure !== FIGURES.front && figure !== FIGURES.lower;
     applyBra(active);
     attachRedness(active);
     scene.add(active);
