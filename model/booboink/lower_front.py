@@ -175,12 +175,14 @@ def sculpt_lower_front_surface(body):
 
         # Paired low-relief contours, smoothly blended into the body surface.
         if y < -0.035:
-            band = math.exp(-((z - 0.725) / 0.085) ** 4)
-            left = math.exp(-((x - 0.034) / 0.028) ** 2)
-            right = math.exp(-((x + 0.034) / 0.028) ** 2)
-            centre = math.exp(-(x / 0.014) ** 2)
-            vertex.co.y -= 0.0090 * band * (left + right)
-            vertex.co.y += 0.0040 * band * centre
+            band = math.exp(-((z - 0.725) / 0.075) ** 4)
+            left = math.exp(-((x - 0.036) / 0.026) ** 2)
+            right = math.exp(-((x + 0.036) / 0.026) ** 2)
+            centre = math.exp(-(x / 0.010) ** 2)
+            # Strengthen paired, softly blended external contours and central crease.
+            # Keep the shape non-graphic and integrated into the surrounding skin.
+            vertex.co.y -= 0.0140 * band * (left + right)
+            vertex.co.y += 0.0070 * band * centre
 
     body.data.update()
     for polygon in body.data.polygons:
