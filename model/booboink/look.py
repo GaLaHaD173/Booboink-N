@@ -243,3 +243,64 @@ def lower_front_skin(reference_path):
     nt.links.new(mix.outputs["Color"], bsdf.inputs["Base Color"])
     material.name = "lower_front_projected_skin"
     return material
+
+
+def bake_base_color_to_uv(obj, material, resolution=2048):
+    """Bake the evaluated base-colour shader to the body's UV map for portable GLB export."""
+    scene = bpy.context.scene
+    nt = material.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    output = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    base_socket = bsdf.inputs["Base Color"]
+    surface_socket = output.inputs["Surface"]
+
+    base_link = next((link for link in nt.links if link.to_socket == base_socket), None)
+    surface_link = next((link for link in nt.links if link.to_socket == surface_socket), None)
+    if base_link is None:
+        raise RuntimeError("Lower-front skin has no base-colour shader to bake")
+    if surface_link is None:
+        raise RuntimeError("Lower-front skin has no material output surface")
+
+    source = base_link.from_socket
+    image = bpy.data.images.new(
+        "lower_front_baked_basecolor", width=resolution, height=resolution,
+        alpha=False, float_buffer=False
+    )
+    bake_node = nt.nodes.new("ShaderNodeTexImage")
+    bake_node.name = "GLB UV bake target"
+    bake_node.image = image
+    for node in nt.nodes:
+        node.select = False
+    bake_node.select = True
+    nt.nodes.active = bake_node
+
+    # EMIT baking captures the final colour graph, including the front projection and
+    # side fade, without baking lighting or shadows into the skin.
+    emission = nt.nodes.new("ShaderNodeEmission")
+    nt.links.new(source, emission.inputs["Color"])
+    nt.links.remove(surface_link)
+    nt.links.new(emission.outputs["Emission"], surface_socket)
+
+    previous_engine = scene.render.engine
+    previous_margin = scene.render.bake.margin
+    try:
+        scene.render.engine = "CYCLES"
+        scene.render.bake.margin = 12
+        scene.render.bake.use_clear = True
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.bake(type="EMIT")
+    finally:
+        nt.links.remove(next(link for link in nt.links if link.to_socket == surface_socket))
+        nt.links.new(surface_link.from_socket, surface_socket)
+        nt.nodes.remove(emission)
+        scene.render.engine = previous_engine
+        scene.render.bake.margin = previous_margin
+
+    # The exported Principled material now depends only on a standard UV image texture.
+    nt.links.remove(base_link)
+    nt.links.new(bake_node.outputs["Color"], base_socket)
+    image.pack()
+    material.name = "lower_front_uv_baked_skin"
+    return image
