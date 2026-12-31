@@ -1,0 +1,370 @@
+"""Front-facing lower torso and neutral clinical external pelvic anatomy, in metres.
+
+The silhouette is one smooth implicit surface (Blender metaballs), not a pile of
+intersecting spheres. Front faces -Y; +Z is upward, matching the bust figure.
+"""
+import bpy
+from pathlib import Path
+from . import look
+
+
+def make_body(material):
+    """Blend waist, abdomen, pelvis and thighs into one continuous skin surface."""
+    data = bpy.data.metaballs.new("lower_front_continuous_skin")
+    data.resolution = 0.004
+    data.render_resolution = 0.002
+    data.threshold = 0.68
+    obj = bpy.data.objects.new("body", data)
+    bpy.context.scene.collection.objects.link(obj)
+
+    # Each ellipsoid contributes to a single implicit field. The overlaps are
+    # deliberately broad so the waist, iliac flanks and inner thighs flow together.
+    parts = [
+        ((0.000, 0.010, 0.115), (0.151, 0.073, 0.178)),  # lower abdominal wall
+        ((0.000, 0.014, -0.010), (0.171, 0.088, 0.137)), # pelvic bowl
+        ((0.112, 0.014, -0.055), (0.092, 0.086, 0.150)), # left iliac flank
+        ((-0.112, 0.014, -0.055), (0.092, 0.086, 0.150)),# right iliac flank
+        ((0.094, 0.022, -0.195), (0.082, 0.086, 0.166)), # left proximal thigh
+        ((-0.094, 0.022, -0.195), (0.082, 0.086, 0.166)),# right proximal thigh
+        ((0.000, -0.036, -0.060), (0.084, 0.061, 0.080)),# lower abdominal/pubic transition
+        ((0.000, -0.060, -0.105), (0.067, 0.032, 0.046)),# mons pubis, blended into pelvis
+    ]
+    for centre, radii in parts:
+        e = data.elements.new()
+        e.type = "ELLIPSOID"
+        e.co = centre
+        e.radius = 1.0
+        e.size_x, e.size_y, e.size_z = radii
+
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    obj = bpy.context.object
+    obj.name = "body"
+    obj.data.name = "lower_front_welded_skin"
+    obj.data.materials.append(material)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
+    return obj
+
+
+def ellipsoid(name, centre, radii, material, segments=48, rings=32):
+    """A softly shaped anatomical detail, kept low-profile against the skin."""
+    bpy.ops.mesh.primitive_uv_sphere_add(
+        segments=segments, ring_count=rings, radius=1.0, location=centre
+    )
+    obj = bpy.context.object
+    obj.name = name
+    obj.scale = radii
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    obj.data.materials.append(material)
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
+    return obj
+
+
+def fold_curve(name, points, bevel, material):
+    """A smooth tapered curve used for a natural skin fold, not a hard-edged tube."""
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions = "3D"
+    curve.resolution_u = 16
+    curve.bevel_depth = bevel
+    curve.bevel_resolution = 5
+    spline = curve.splines.new("BEZIER")
+    spline.bezier_points.add(len(points) - 1)
+    for point, co in zip(spline.bezier_points, points):
+        point.co = co
+        point.handle_left_type = "AUTO"
+        point.handle_right_type = "AUTO"
+    obj = bpy.data.objects.new(name, curve)
+    bpy.context.scene.collection.objects.link(obj)
+    curve.materials.append(material)
+    return obj
+
+
+
+# Paired spring-driven bones added to the imported body rig.
+JIGGLE_BONES = ("lower_jiggle_L", "lower_jiggle_R")
+JIGGLE_TIPS = ("lower_tip_L", "lower_tip_R")
+
+
+def add_jiggle_rig(body, armature):
+    """Add paired secondary-motion bones and blend their weights into the source skin."""
+    from mathutils import Vector
+
+    centres = (Vector((0.052, -0.115, 0.785)), Vector((-0.052, -0.115, 0.785)))
+    bpy.context.view_layer.objects.active = armature
+    bpy.ops.object.mode_set(mode="EDIT")
+    root = armature.data.edit_bones.new("lower_jiggle_root")
+    root.head, root.tail = (0.0, 0.0, 0.79), (0.0, 0.0, 0.84)
+    for name, tip_name, centre in zip(JIGGLE_BONES, JIGGLE_TIPS, centres):
+        direction = 1.0 if centre.x > 0 else -1.0
+        bone = armature.data.edit_bones.new(name)
+        bone.head = centre
+        bone.tail = centre + Vector((direction * 0.045, 0.0, 0.0))
+        bone.parent = root
+        tip = armature.data.edit_bones.new(tip_name)
+        tip.head = centre + Vector((direction * 0.025, 0.0, 0.0))
+        tip.tail = tip.head + Vector((direction * 0.035, 0.0, 0.0))
+        tip.parent = bone
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    spring_groups = [body.vertex_groups.new(name=n) for n in (*JIGGLE_BONES, *JIGGLE_TIPS)]
+    original_groups = list(body.vertex_groups)[:-4]
+    for vertex in body.data.vertices:
+        p = vertex.co
+        weights = []
+        for side in (1.0, -1.0):
+            dx = (p.x - side * 0.052) / 0.090
+            dz = (p.z - 0.785) / 0.135
+            # Reach the front skin surface as well as the deeper pelvic vertices.
+            dy = (p.y + 0.115) / 0.155
+            weights.append(max(0.0, 1.0 - dx*dx - dz*dz - dy*dy) ** 1.5 * 0.42)
+        total = min(0.48, sum(weights))
+        if total <= 1e-5:
+            continue
+        old = []
+        for group in original_groups:
+            try:
+                old.append((group, group.weight(vertex.index)))
+            except RuntimeError:
+                pass
+        old_sum = sum(weight for _, weight in old)
+        if old_sum > 1e-8:
+            scale = (1.0 - total) / old_sum
+            for group, weight in old:
+                group.add([vertex.index], weight * scale, "REPLACE")
+        for i, weight in enumerate(weights):
+            if weight > 1e-5:
+                spring_groups[i].add([vertex.index], weight * 0.78, "REPLACE")
+                spring_groups[i + 2].add([vertex.index], weight * 0.22, "REPLACE")
+
+
+
+def sculpt_lower_front_surface(body):
+    """Shape a fuller lower torso with broad, soft, non-graphic anatomical transitions."""
+    import math
+
+    for vertex in body.data.vertices:
+        x, y, z = vertex.co
+
+        # Smoothly widen the pelvic bowl, outer hips and upper thighs.
+        pelvis = math.exp(-((z - 0.765) / 0.185) ** 4)
+        hip_band = math.exp(-((z - 0.755) / 0.125) ** 4)
+        upper_thigh = math.exp(-((z - 0.625) / 0.155) ** 4)
+        vertex.co.x *= 1.0 + 0.265 * pelvis + 0.075 * hip_band + 0.165 * upper_thigh
+
+        # Add a rounder lower-abdominal and front-pelvic profile.
+        front = max(0.0, min(1.0, (-y - 0.012) / 0.105))
+        central = math.exp(-(x / 0.112) ** 2) * math.exp(-((z - 0.755) / 0.105) ** 4)
+        abdomen = math.exp(-(x / 0.180) ** 4) * math.exp(-((z - 0.855) / 0.135) ** 4)
+        vertex.co.y -= front * (0.020 * pelvis + 0.018 * central + 0.008 * abdomen)
+
+        # Fullness on the outer hip rolls off into the thigh with no separate intersecting parts.
+        for side in (-1.0, 1.0):
+            hip_pad = math.exp(-((x - side * 0.145) / 0.073) ** 2)
+            hip_pad *= math.exp(-((z - 0.735) / 0.118) ** 4)
+            vertex.co.x += side * 0.012 * hip_pad
+
+            # A shallow inguinal transition helps separate the lower abdomen from each thigh.
+            if y < -0.035:
+                fold_x = side * (0.075 + 0.075 * max(0.0, 0.72 - z))
+                fold = math.exp(-((x - fold_x) / 0.025) ** 2)
+                fold *= math.exp(-((z - 0.690) / 0.060) ** 4)
+                vertex.co.y += 0.0038 * fold
+
+        # Paired low-relief contours, smoothly blended into the body surface.
+        if y < -0.035:
+            band = math.exp(-((z - 0.725) / 0.085) ** 4)
+            left = math.exp(-((x - 0.034) / 0.028) ** 2)
+            right = math.exp(-((x + 0.034) / 0.028) ** 2)
+            centre = math.exp(-(x / 0.014) ** 2)
+            vertex.co.y -= 0.0090 * band * (left + right)
+            vertex.co.y += 0.0040 * band * centre
+
+    body.data.update()
+    for polygon in body.data.polygons:
+        polygon.use_smooth = True
+
+
+
+def add_matching_bottoms(body, armature):
+    """Build a modest fitted brief panel from the body's own front polygons and bind it to the rig."""
+    import math
+
+    selected = []
+    for poly in body.data.polygons:
+        centre = poly.center
+        # Front-facing pelvis and hip region only. The tapered outline makes a simple brief.
+        if poly.normal.y > -0.12 or not (0.665 <= centre.z <= 0.835):
+            continue
+        t = max(0.0, min(1.0, (centre.z - 0.665) / 0.170))
+        half_width = 0.040 + 0.112 * (t ** 0.82)
+        if abs(centre.x) <= half_width:
+            selected.append(poly)
+    if len(selected) < 20:
+        raise RuntimeError(f"Could not construct fitted lower-front garment: only {len(selected)} faces")
+
+    used = sorted({index for poly in selected for index in poly.vertices})
+    remap = {old: new for new, old in enumerate(used)}
+    verts = [body.data.vertices[index].co.copy() for index in used]
+    faces = [[remap[index] for index in poly.vertices] for poly in selected]
+    # Lift the panel slightly off the skin to avoid z-fighting.
+    for i, old in enumerate(used):
+        normal = body.data.vertices[old].normal
+        verts[i] += normal * 0.0018
+
+    styles = (
+        ("red", (0.48, 0.012, 0.035, 1.0), 0.30, 0.42),
+        ("black", (0.012, 0.010, 0.016, 1.0), 0.48, 0.28),
+        ("teal", (0.008, 0.24, 0.22, 1.0), 0.34, 0.38),
+        ("pink", (0.96, 0.55, 0.66, 1.0), 0.62, 0.20),
+        ("lavender", (0.69, 0.61, 0.82, 1.0), 0.68, 0.18),
+        ("christmas", (0.68, 0.018, 0.045, 1.0), 0.22, 0.62),
+        ("original_christmas", (0.34, 0.006, 0.022, 1.0), 0.84, 0.12),
+    )
+    for name, colour, roughness, sheen in styles:
+        mesh = bpy.data.meshes.new("panty_" + name + "_mesh")
+        mesh.from_pydata(verts, [], faces)
+        mesh.materials.clear()
+        material = bpy.data.materials.new("panty_" + name + "_fabric")
+        material.diffuse_color = colour
+        material.use_nodes = True
+        bsdf = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+        bsdf.inputs["Base Color"].default_value = colour
+        bsdf.inputs["Roughness"].default_value = roughness
+        if "Sheen Weight" in bsdf.inputs:
+            bsdf.inputs["Sheen Weight"].default_value = sheen
+        mesh.materials.append(material)
+        mesh.update()
+        obj = bpy.data.objects.new("panty_" + name, mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        for polygon in mesh.polygons:
+            polygon.use_smooth = True
+        for source_group in body.vertex_groups:
+            group = obj.vertex_groups.new(name=source_group.name)
+            for new_index, old_index in enumerate(used):
+                try:
+                    weight = source_group.weight(old_index)
+                except RuntimeError:
+                    continue
+                if weight > 1e-5:
+                    group.add([new_index], weight, "REPLACE")
+        obj.parent = body.parent
+        modifier = obj.modifiers.new("lower garment rig", "ARMATURE")
+        modifier.object = armature
+        solid = obj.modifiers.new("fabric thickness", "SOLIDIFY")
+        solid.thickness = 0.0012
+        solid.offset = -0.25
+
+
+
+def add_pubic_hair(body, armature):
+    """Create a small, natural-looking patch of short tapered fibres on the lower-front skin."""
+    import random
+    from mathutils import Vector
+
+    rng = random.Random(7319)
+    candidates = [
+        vertex for vertex in body.data.vertices
+        if abs(vertex.co.x) < 0.060
+        and 0.715 < vertex.co.z < 0.805
+        and vertex.normal.y < -0.22
+        and vertex.co.y < -0.035
+    ]
+    if len(candidates) < 12:
+        raise RuntimeError("The lower-front skin surface has too few suitable vertices for the optional hair patch")
+
+    # Distribute roots across the central upper-pelvic patch; keep spacing irregular and natural.
+    candidates.sort(key=lambda v: (v.co.x, v.co.z))
+    stride = max(1, len(candidates) // 260)
+    roots = candidates[::stride][:260]
+    vertices, faces, source_indices = [], [], []
+    for root in roots:
+        p = root.co.copy()
+        n = root.normal.normalized()
+        length = rng.uniform(0.006, 0.013)
+        width = rng.uniform(0.00035, 0.00075)
+        direction = Vector((rng.uniform(-0.28, 0.28), -0.12, 1.0)).normalized()
+        side = n.cross(direction)
+        if side.length < 1e-5:
+            side = Vector((1.0, 0.0, 0.0))
+        side.normalize()
+        base = len(vertices)
+        vertices.extend((p - side * width, p + side * width, p + direction * length + n * 0.0004))
+        faces.append((base, base + 1, base + 2))
+        source_indices.extend((root.index, root.index, root.index))
+
+    mesh = bpy.data.meshes.new("pubic_hair_fibres_mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(look.pubic_hair_material())
+    mesh.update()
+    obj = bpy.data.objects.new("pubic_hair_natural", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+
+    # Copy the root skin's weights so the patch follows the pelvis and its secondary motion.
+    for source_group in body.vertex_groups:
+        group = obj.vertex_groups.new(name=source_group.name)
+        for index, source_index in enumerate(source_indices):
+            try:
+                weight = source_group.weight(source_index)
+            except RuntimeError:
+                continue
+            if weight > 1e-5:
+                group.add([index], weight, "REPLACE")
+    modifier = obj.modifiers.new("pubic hair skinning", "ARMATURE")
+    modifier.object = armature
+    obj.parent = body.parent
+    obj.hide_render = False
+    return obj
+
+
+def assemble():
+    """Import the supplied full-body rig and use its UV-mapped skin as the lower-front figure.
+
+    The browser frames the pelvis and proximal thighs; the complete skinned mesh remains
+    intact so the view is a real continuous body surface rather than a cropped 2D plate.
+    """
+    source = Path(__file__).resolve().parents[1] / "assets" / "base-female.glb"
+    if not source.is_file():
+        raise FileNotFoundError(f"Missing rigged lower-front source: {source}")
+
+    bpy.ops.import_scene.gltf(filepath=str(source))
+    body = bpy.data.objects.get("base_female_body")
+    armature = bpy.data.objects.get("base_female_body.rig")
+    if body is None or body.type != "MESH":
+        raise RuntimeError("The source GLB has no base_female_body mesh")
+    if armature is None or armature.type != "ARMATURE":
+        raise RuntimeError("The source GLB has no base_female_body.rig armature")
+    if not any(mod.type == "ARMATURE" and mod.object == armature for mod in body.modifiers):
+        raise RuntimeError("The source body mesh is not bound to its imported armature")
+    if not body.data.uv_layers:
+        raise RuntimeError("The source body mesh has no UV map")
+
+    # Discard importer helper primitives and the separate high-poly head detail.
+    # Keep only the main skinned body and its actual armature.
+    keep = {body, armature}
+    for obj in list(bpy.context.scene.objects):
+        if obj not in keep:
+            bpy.data.objects.remove(obj, do_unlink=True)
+
+    body.name = "body"
+    body.data.name = "lower_front_rigged_skin"
+    body.data.materials.clear()
+    reference = Path(__file__).resolve().parents[1] / "assets" / "lower-front-reference.jpg"
+    material = look.lower_front_skin(reference)
+    body.data.materials.append(material)
+    look.bake_base_color_to_uv(body, material, resolution=2048)
+    for polygon in body.data.polygons:
+        polygon.use_smooth = True
+
+    # Improve the lower-body silhouette and surface definition before adding secondary motion.
+    sculpt_lower_front_surface(body)
+    # Preserve the native skeleton and add paired secondary-motion bones.
+    add_jiggle_rig(body, armature)
+    add_matching_bottoms(body, armature)
+    add_pubic_hair(body, armature)
+    # Its pelvis is around Z=0.83 m in Blender; figures.js frames that region in the browser.
+    return body
