@@ -35,7 +35,7 @@ export const FIGURES = {
     icon: "M5 4h14l-2 6-1 10H8L7 10zM8 10h8",
     frame: { width: 0.30, height: 0.36, fade: 0.22, centre: 0.835 },
     axis: 0,
-    rig: { bones: [], tips: [], hz: 1, damping: 0.1, spread: 0, travel: 0.01, gap: 0, radius: 0.05, swing: 0, slide: 0, followHz: 1, followGain: 0, coupling: 0, drag: 0, driveGain: 0, stop: 0 },
+    rig: { bones: ["lower_jiggle_L", "lower_jiggle_R"], tips: ["lower_tip_L", "lower_tip_R"], hz: 1.62, damping: 0.16, spread: 0.14, travel: 0.033, gap: 0.005, radius: 0.091, swing: 2.3, slide: 0.77, followHz: 2.85, followGain: 0.54, coupling: 22, drag: 1.8, driveGain: 0.68, stop: 0.4 },
     grip: { reach: 0.08, top: Infinity },
     heat: 0.46, film: 440, anatomy: "hips",
     snow: ["body"], fur: { pieces: [], waist: false }, bell: null, cloth: false,
