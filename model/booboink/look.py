@@ -177,3 +177,69 @@ def stills(out_dir, samples=SAMPLES, target=TARGET, lens=LENS_MM):
         bpy.ops.render.render(write_still=True)
         paths.append(scene.render.filepath)
     return paths
+
+
+def lower_front_skin(reference_path):
+    """Project the supplied front reference onto the upright rigged body.
+
+    The reference's white studio background is masked; projection is restricted to
+    front-facing polygons and fades toward the flanks, leaving procedural skin on
+    the sides and back. The mesh UVs and skin weights remain untouched.
+    """
+    from pathlib import Path
+
+    path = Path(reference_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing lower-front reference image: {path}")
+
+    material = skin()
+    nt = material.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    original = next(link.from_socket for link in nt.links
+                    if link.to_socket == bsdf.inputs["Base Color"])
+
+    image = bpy.data.images.load(str(path), check_existing=True)
+    image.pack()
+    image_node = nt.nodes.new("ShaderNodeTexImage")
+    image_node.name = "Lower-front anatomical reference"
+    image_node.label = "Front reference projection"
+    image_node.image = image
+    image_node.interpolation = "Linear"
+    image_node.extension = "CLIP"
+
+    geometry = nt.nodes.new("ShaderNodeNewGeometry")
+    separate = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(geometry.outputs["Position"], separate.inputs["Vector"])
+    u = _remap(nt, separate.outputs["X"], -0.29, 0.29, 0.0, 1.0)
+    v = _remap(nt, separate.outputs["Z"], 0.34, 1.23, 0.0, 1.0)
+    combine = nt.nodes.new("ShaderNodeCombineXYZ")
+    nt.links.new(u, combine.inputs["X"])
+    nt.links.new(v, combine.inputs["Y"])
+    nt.links.new(combine.outputs["Vector"], image_node.inputs["Vector"])
+
+    # White studio background becomes transparent; soften the silhouette edge.
+    bw = nt.nodes.new("ShaderNodeRGBToBW")
+    nt.links.new(image_node.outputs["Color"], bw.inputs["Color"])
+    background_mask = _remap(nt, bw.outputs["Val"], 0.78, 0.97, 1.0, 0.0)
+
+    # The source model's anatomical front points toward -Y. Fade projection on oblique sides.
+    dot = nt.nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    nt.links.new(geometry.outputs["Normal"], dot.inputs[0])
+    dot.inputs[1].default_value = (0.0, -1.0, 0.0)
+    facing = _remap(nt, dot.outputs["Value"], 0.05, 0.62, 0.0, 1.0)
+
+    factor = nt.nodes.new("ShaderNodeMath")
+    factor.operation = "MULTIPLY"
+    nt.links.new(background_mask, factor.inputs[0])
+    nt.links.new(facing, factor.inputs[1])
+
+    mix = nt.nodes.new("ShaderNodeMixRGB")
+    mix.blend_type = "MIX"
+    mix.inputs["Fac"].default_value = 1.0
+    nt.links.new(factor.outputs["Value"], mix.inputs["Fac"])
+    nt.links.new(original, mix.inputs["Color1"])
+    nt.links.new(image_node.outputs["Color"], mix.inputs["Color2"])
+    nt.links.new(mix.outputs["Color"], bsdf.inputs["Base Color"])
+    material.name = "lower_front_projected_skin"
+    return material
