@@ -135,7 +135,7 @@ def add_jiggle_rig(body, armature):
                 group.add([vertex.index], weight * scale, "REPLACE")
         for i, weight in enumerate(weights):
             if weight > 1e-5:
-                spring_groups[i].add([vertex.index], weight, "REPLACE")
+                spring_groups[i].add([vertex.index], weight * 0.78, "REPLACE")
                 spring_groups[i + 2].add([vertex.index], weight * 0.22, "REPLACE")
 
 
