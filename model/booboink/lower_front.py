@@ -303,7 +303,12 @@ def _panty_material(name, colour, cut):
 
 
 def add_pubic_hair(body, armature):
-    """Paint selectable centred hair patches directly onto the skin as subtle colour decals."""
+    """Add understated, skin-hugging pigment patches above the external anatomy.
+
+    The patch is a painted colour variation, not a raised/floating hair card.
+    Its perimeter feathers into the body and its interior has subtle irregularity.
+    """
+    import math
     import random
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
@@ -314,55 +319,68 @@ def add_pubic_hair(body, armature):
     for vertex in body.data.vertices:
         source_tree.insert(vertex.co, vertex.index)
     source_tree.balance()
+
+    # Keep the patch centred on the mons pubis, above (not down over) the
+    # external anatomy. Each option changes only the footprint and pigment density.
     styles = (
-        ("small", 0.018, 0.010, 0.48),
-        ("medium", 0.032, 0.018, 0.70),
-        ("full", 0.047, 0.025, 0.88),
-        ("vertical", 0.020, 0.030, 0.66),
+        ("small", 0.020, 0.014, 0.30),
+        ("medium", 0.032, 0.020, 0.40),
+        ("full", 0.044, 0.024, 0.48),
+        ("vertical", 0.021, 0.026, 0.38),
     )
     for style, half_width, height, density in styles:
         rng = random.Random(9137 + len(style))
-        rows, columns = 48, 48
+        rows, columns = 56, 56
         verts, faces, colours, nearest = [], [], [], []
         for row in range(rows + 1):
             v = row / rows
-            z = 0.758 + height * v
-            taper = max(0.035, (1.0 - v) ** 0.62)
+            # Rounded upper silhouette with a narrower lower end; lifted above anatomy.
+            z = 0.786 + height * v
+            width_profile = (0.72 + 0.28 * math.sin(math.pi * v)) * (1.0 - 0.24 * v)
             for col in range(columns + 1):
                 u = (col / columns) * 2.0 - 1.0
-                x = half_width * taper * u
+                x = half_width * width_profile * u
                 hit, normal, face_index, distance = bvh.ray_cast(
                     Vector((x, -1.0, z)), Vector((0.0, 1.0, 0.0)), 2.0
                 )
                 if hit is None:
                     raise RuntimeError(f"Could not project painted hair patch {style} onto skin")
-                verts.append(tuple(hit + normal.normalized() * 0.0010))
+                # Sit almost flush with the skin; avoid the obvious separate-card look.
+                verts.append(tuple(hit + normal.normalized() * 0.00012))
                 _, source_index, _ = source_tree.find(hit)
                 nearest.append(source_index)
-                edge = max(0.0, 1.0 - abs(u) ** 1.7)
-                edge *= max(0.0, min(1.0, v * 8.0, (1.0 - v) * 7.0))
-                amount = density * edge * (0.82 + 0.18 * rng.random())
+
+                # Soft feathered perimeter, with a gently irregular natural edge.
+                edge_distance = max(0.0, 1.0 - abs(u) ** 2.4)
+                top_fade = max(0.0, min(1.0, v * 9.0))
+                bottom_fade = max(0.0, min(1.0, (1.0 - v) * 10.0))
+                feather = edge_distance * top_fade * bottom_fade
+                feather = feather * feather * (3.0 - 2.0 * feather)
+                grain = 0.82 + 0.18 * rng.random()
+                amount = density * feather * grain
                 skin = (0.61, 0.37, 0.24)
-                pigment = (0.105, 0.045, 0.022)
+                pigment = (0.25, 0.12, 0.065)
                 colours.append(tuple(skin[k] * (1.0 - amount) + pigment[k] * amount for k in range(3)) + (1.0,))
         for row in range(rows):
             for col in range(columns):
                 a = row * (columns + 1) + col
                 faces.append((a, a + 1, a + columns + 2, a + columns + 1))
+
         mesh = bpy.data.meshes.new("pubic_hair_" + style + "_paint_mesh")
         mesh.from_pydata(verts, [], faces)
         mesh.update()
         attr_data = mesh.color_attributes.new(name="hair_paint", type="FLOAT_COLOR", domain="POINT").data
         attr_data.foreach_set("color", [v for colour in colours for v in colour])
         material = bpy.data.materials.new("pubic_hair_" + style + "_paint")
-        material.diffuse_color = (0.20, 0.09, 0.045, 1.0)
+        material.diffuse_color = (0.38, 0.22, 0.14, 1.0)
         material.use_nodes = True
         nodes, links = material.node_tree.nodes, material.node_tree.links
         bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
         attr = nodes.new("ShaderNodeVertexColor")
         attr.layer_name = "hair_paint"
         links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
-        bsdf.inputs["Roughness"].default_value = 0.92
+        bsdf.inputs["Roughness"].default_value = 0.82
+        bsdf.inputs["Metallic"].default_value = 0.0
         mesh.materials.append(material)
         obj = bpy.data.objects.new("pubic_hair_" + style, mesh)
         bpy.context.scene.collection.objects.link(obj)
@@ -380,7 +398,6 @@ def add_pubic_hair(body, armature):
         modifier = obj.modifiers.new("paint patch follows body rig", "ARMATURE")
         modifier.object = armature
         obj.parent = body.parent
-
 
 
 def assemble():
