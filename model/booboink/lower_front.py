@@ -3,6 +3,7 @@
 The silhouette is one smooth implicit surface (Blender metaballs), not a pile of
 intersecting spheres. Front faces -Y; +Z is upward, matching the bust figure.
 """
+import math
 import bpy
 from pathlib import Path
 from . import look
