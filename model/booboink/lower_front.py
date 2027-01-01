@@ -213,8 +213,9 @@ def add_matching_bottoms(body, armature):
         ("christmas", (0.68, 0.018, 0.045, 1.0), "brief"),
     )
     rows, columns = 64, 56
-    # Source body coordinates: pelvis and garment area are around z=0.65-0.85 m.
-    z_crotch, z_waist = 0.655, 0.825
+    # Match make_body(): mons pubis is centred near z=-0.105 m; lower abdomen near z=0.115 m.
+    # Keep the gusset over the blended mons/pelvic surface and the waistband on the abdomen.
+    z_crotch, z_waist = -0.135, 0.105
 
     for name, colour, cut in styles:
         verts, faces, source_faces = [], [], []
