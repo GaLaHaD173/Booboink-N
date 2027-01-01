@@ -213,7 +213,7 @@ def add_matching_bottoms(body, armature):
         ("christmas", (0.68, 0.018, 0.045, 1.0), "brief"),
     )
     rows, columns = 64, 56
-    z_crotch, z_waist = 0.655, 0.825
+    # Match the actual lower-front mesh coordinates (pelvis centred near z=-0.06 m).\n    z_crotch, z_waist = -0.225, 0.115
 
     for name, colour, cut in styles:
         verts, faces, source_faces = [], [], []
