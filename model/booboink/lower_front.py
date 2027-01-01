@@ -197,13 +197,12 @@ def sculpt_lower_front_surface(body):
 
 
 def add_matching_bottoms(body, armature):
-    """Generate fitted, continuous cloth panels by sampling the skinned body surface (not jagged face subsets)."""
-    from mathutils.bvhtree import BVHTree
+    """Create separate sewn, body-conforming brief meshes with shaped leg openings."""
     from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
     bvh = BVHTree.FromObject(body, depsgraph)
-    # Match the selectable bra palette and finish: clean, solid-colour fabric variants.
     styles = (
         ("red", (0.48, 0.012, 0.035, 1.0), "brief"),
         ("black", (0.012, 0.010, 0.016, 1.0), "brief"),
@@ -212,47 +211,38 @@ def add_matching_bottoms(body, armature):
         ("lavender", (0.69, 0.61, 0.82, 1.0), "brief"),
         ("christmas", (0.68, 0.018, 0.045, 1.0), "brief"),
     )
-    rows, columns = 54, 48
-    z_bottom, z_top = 0.655, 0.825
+    rows, columns = 64, 56
+    z_crotch, z_waist = 0.655, 0.825
+
     for name, colour, cut in styles:
-        verts, faces, weights_from = [], [], []
+        verts, faces, source_faces = [], [], []
         for row in range(rows + 1):
             v = row / rows
+            width = 0.026 + 0.103 * (v ** 0.78) + 0.012 * math.sin(math.pi * v)
+            width *= 1.0 - 0.10 * (v ** 5)
             for col in range(columns + 1):
-                u = (col / columns) * 2.0 - 1.0
-                # Tailored brief silhouette: narrow centre gusset, curved leg openings,
-                # and a gently dipped waistline instead of a rectangular/trapezoid sheet.
-                if cut == "string":
-                    half_width = 0.020 + 0.105 * (v ** 0.90)
-                else:
-                    half_width = 0.028 + 0.112 * (v ** 0.92)
-                x = half_width * u
-                z = z_bottom + (z_top - z_bottom) * v
-                z += 0.042 * (1.0 - v) * (abs(u) ** 1.65)
-                z -= 0.010 * (v ** 5) * (u ** 2)
+                u = 2.0 * col / columns - 1.0
+                x = width * u
+                z = z_crotch + (z_waist - z_crotch) * v
+                z += 0.020 * (1.0 - v) * (abs(u) ** 1.55)
+                z -= 0.006 * (v ** 4) * (u ** 2)
                 hit, normal, face_index, distance = bvh.ray_cast(
-                    Vector((x, -1.0, z)), Vector((0.0, 1.0, 0.0)), 2.0
+                    Vector((x, -0.35, z)), Vector((0.0, 1.0, 0.0)), 0.70
                 )
-                if hit is None:
-                    # At the inner-thigh gap a straight front-to-back ray can miss.
-                    # Use the nearest body surface there so the continuous fabric
-                    # panel bridges the gap instead of aborting the entire GLB build.
-                    nearest_hit, nearest_normal, nearest_face, nearest_distance = bvh.find_nearest(
-                        Vector((x, -0.075, z))
+                if hit is None or face_index is None:
+                    raise RuntimeError(
+                        f"Brief pattern {name} leaves the skin at row={row}, column={col}; 
+                        "refusing to export a flat or floating fabric panel."
                     )
-                    if nearest_hit is None or nearest_distance is None or nearest_distance > 0.085:
-                        raise RuntimeError(
-                            f"Could not fit panty_{name} to the body at row={row}, column={col}; "
-                            "refusing to export a stretched or floating fabric panel"
-                        )
-                    hit, normal, face_index = nearest_hit, nearest_normal, nearest_face
-                verts.append(tuple(hit + normal.normalized() * 0.0012))
-                weights_from.append(face_index)
+                verts.append(tuple(hit + normal.normalized() * 0.0018))
+                source_faces.append(face_index)
+
         for row in range(rows):
             for col in range(columns):
                 a = row * (columns + 1) + col
                 faces.append((a, a + 1, a + columns + 2, a + columns + 1))
-        mesh = bpy.data.meshes.new("panty_" + name + "_mesh")
+
+        mesh = bpy.data.meshes.new("panty_" + name + "_fabric_mesh")
         mesh.from_pydata(verts, [], faces)
         mesh.materials.append(_panty_material(name, colour, cut))
         mesh.update()
@@ -260,30 +250,28 @@ def add_matching_bottoms(body, armature):
         bpy.context.scene.collection.objects.link(obj)
         for poly in mesh.polygons:
             poly.use_smooth = True
-        sub = obj.modifiers.new("tailored smooth surface", "SUBSURF")
+        sub = obj.modifiers.new("soft tailored fabric", "SUBSURF")
         sub.levels = 2
         sub.render_levels = 2
-        solid = obj.modifiers.new("fabric thickness", "SOLIDIFY")
+        solid = obj.modifiers.new("sewn fabric thickness", "SOLIDIFY")
         solid.thickness = 0.0018
-        solid.offset = -0.35
-        # Transfer the source body's vertex-group weights from the nearest vertices of each hit face.
+        solid.offset = -0.65
+
         for group in body.vertex_groups:
             target = obj.vertex_groups.new(name=group.name)
-            for index, face_index in enumerate(weights_from):
-                if face_index < 0 or face_index >= len(body.data.polygons):
-                    continue
+            for index, face_index in enumerate(source_faces):
                 polygon = body.data.polygons[face_index]
-                nearest = min(polygon.vertices, key=lambda vi: (body.data.vertices[vi].co - Vector(verts[index])).length_squared)
+                point = Vector(verts[index])
+                nearest = min(polygon.vertices, key=lambda vi: (body.data.vertices[vi].co - point).length_squared)
                 try:
-                    value = group.weight(nearest)
+                    weight = group.weight(nearest)
                 except RuntimeError:
                     continue
-                if value > 1e-6:
-                    target.add([index], value, "REPLACE")
+                if weight > 1e-6:
+                    target.add([index], weight, "REPLACE")
         obj.parent = body.parent
-        arm = obj.modifiers.new("bikini armature", "ARMATURE")
+        arm = obj.modifiers.new("body-following armature", "ARMATURE")
         arm.object = armature
-
 
 
 def _panty_material(name, colour, cut):
