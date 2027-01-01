@@ -235,9 +235,19 @@ def add_matching_bottoms(body, armature):
                     Vector((x, -0.35, z)), Vector((0.0, 1.0, 0.0)), 0.70
                 )
                 if hit is None or face_index is None:
-                    raise RuntimeError(
-                        f"Brief pattern {name} leaves the skin at row={row}, column={col}; refusing to export a flat or floating fabric panel."
+                    # At the very bottom corners the inner-thigh silhouette can
+                    # leave a tiny open notch. Project those boundary samples to
+                    # the nearest skin point rather than exporting a floating
+                    # quad or aborting the entire model. Reject only large gaps.
+                    nearest_hit, nearest_normal, face_index, distance = bvh.find_nearest(
+                        Vector((x, -0.12, z))
                     )
+                    if nearest_hit is None or face_index is None or distance > 0.045:
+                        raise RuntimeError(
+                            f"Brief pattern {name} cannot reach skin at row={row}, column={col}; "
+                            f"nearest surface gap={distance!r} m."
+                        )
+                    hit, normal = nearest_hit, nearest_normal
                 verts.append(tuple(hit + normal.normalized() * 0.0018))
                 source_faces.append(face_index)
 
