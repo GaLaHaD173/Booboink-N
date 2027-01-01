@@ -213,9 +213,11 @@ def add_matching_bottoms(body, armature):
         ("christmas", (0.68, 0.018, 0.045, 1.0), "brief"),
     )
     rows, columns = 64, 56
-    # Match make_body(): mons pubis is centred near z=-0.105 m; lower abdomen near z=0.115 m.
-    # Keep the gusset over the blended mons/pelvic surface and the waistband on the abdomen.
-    z_crotch, z_waist = -0.135, 0.105
+    # The imported rigged source uses full-body coordinates (feet at z≈0, pelvis
+    # around z≈0.7–0.9). The previous values were bust-local coordinates, so every
+    # ray missed the mesh and the pattern collapsed into an invalid flat panel.
+    # Keep the gusset in the groin and the waistband below the navel.
+    z_crotch, z_waist = 0.690, 0.925
 
     for name, colour, cut in styles:
         verts, faces, source_faces = [], [], []
