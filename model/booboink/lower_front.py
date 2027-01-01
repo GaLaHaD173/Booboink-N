@@ -231,8 +231,7 @@ def add_matching_bottoms(body, armature):
                 )
                 if hit is None or face_index is None:
                     raise RuntimeError(
-                        f"Brief pattern {name} leaves the skin at row={row}, column={col}; 
-                        "refusing to export a flat or floating fabric panel."
+                        f"Brief pattern {name} leaves the skin at row={row}, column={col}; refusing to export a flat or floating fabric panel."
                     )
                 verts.append(tuple(hit + normal.normalized() * 0.0018))
                 source_faces.append(face_index)
